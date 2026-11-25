@@ -1,0 +1,237 @@
+from datetime import date, datetime
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("streamlit")
+from streamlit.testing.v1 import AppTest
+
+from bloodhound_f14 import paths
+from bloodhound_f14.documents import record_processed
+from bloodhound_f14.items import Finding, Item, Meeting, save_findings, save_items, save_meetings
+
+UI = str(Path(paths.__file__).with_name("ui") / "app.py")
+
+
+@pytest.fixture
+def data(tmp_path, monkeypatch):
+    monkeypatch.setattr(paths, "PROCESSED_FILE", tmp_path / "processed.json")
+    monkeypatch.setattr(paths, "ITEMS_FILE", tmp_path / "items.json")
+    monkeypatch.setattr(paths, "MEETINGS_FILE", tmp_path / "meetings.json")
+    monkeypatch.setattr(paths, "FINDINGS_FILE", tmp_path / "findings.json")
+    monkeypatch.setattr(paths, "STORE_DIR", tmp_path / "store")
+    monkeypatch.setattr(paths, "CONFLUENCE_DIR", tmp_path / "confluence")
+    monkeypatch.setenv("OLLAMA_HOST", "http://127.0.0.1:9")  # refused at once: "not reachable"
+    return tmp_path
+
+
+def _documents_view() -> AppTest:
+    at = AppTest.from_file(UI).run()
+    at.sidebar.radio[0].set_value("Documents").run()
+    return at
+
+
+def test_documents_empty(data):
+    at = _documents_view()
+    assert not at.exception
+    assert at.info[0].value == "No documents processed yet."
+
+
+def test_documents_list(data):
+    reg = data / "processed.json"
+    record_processed("a.pdf", date=datetime(2026, 11, 1), path=reg)
+    record_processed(
+        "b.html",
+        "meeting",
+        datetime(2026, 11, 2),
+        reg,
+        topics=["Database", "Budget"],
+        situation=["Kickoff <draft>"],
+        complication=[],
+        solution=["Use PostgreSQL."],
+    )
+    at = _documents_view()
+    assert not at.exception
+    html = at.get("html")[0].proto.body
+    for column in (
+        "Document name",
+        "Date",
+        "Type",
+        "Topics",
+        "Situation",
+        "Complication",
+        "Solution",
+    ):
+        assert f"<th>{column}</th>" in html
+    assert html.index("b.html") < html.index("a.pdf")  # newest first
+    assert '<span class="bh-chip">Database</span>' in html
+    assert "<li>Kickoff &lt;draft&gt;</li>" in html  # escaped
+    assert (
+        html.count('class="bh-empty"') >= 4
+    )  # a.pdf has no topics/summary, b.html no complication
+
+
+def test_timeline_empty(data):
+    at = AppTest.from_file(UI).run()
+    assert not at.exception
+    assert at.info[0].value == "No meetings to show."
+
+
+def _seed(data, with_conflict: bool):
+    save_meetings(
+        [
+            Meeting("a.html", "Kickoff", date(2026, 11, 3), ("Database",)),
+            Meeting("b.html", "Weekly sync", date(2026, 11, 20), ("Database",)),
+            Meeting("c.html", "Retro", date(2026, 10, 7), ("Ops",)),
+        ],
+        data / "meetings.json",
+    )
+    first = Item("decision", "Use PostgreSQL", date(2026, 11, 3), "a.html", "Database")
+    later = Item("decision", "Use MySQL", date(2026, 11, 20), "b.html", "Database")
+    save_items(
+        [
+            Item("risk", "Supplier may be late", date(2026, 11, 3), "a.html", "Database"),
+            first,
+            later,
+            Item("issue", "Server down", date(2026, 10, 7), "c.html", "Ops"),
+        ],
+        data / "items.json",
+    )
+    findings = [Finding("duplicate", "Database", (first.id, later.id), "Discussed twice.")]
+    if with_conflict:
+        findings.append(
+            Finding("inconsistency", "Database", (first.id, later.id), "DB choice reversed.")
+        )
+    save_findings(findings, data / "findings.json")
+
+
+def test_timeline_shows_inconsistencies_on_top(data):
+    _seed(data, with_conflict=True)
+    at = AppTest.from_file(UI).run()
+    assert not at.exception
+    assert at.header[0].value == "Timeline configuration"
+    assert at.button_group(key="topics").label == "Topic selection:"
+    assert "1 inconsistencies found" in at.error[0].value
+    assert any("DB choice reversed." in m.value for m in at.main.markdown)
+    conflict_rows = at.dataframe[0].value
+    assert list(conflict_rows["Text"]) == ["Use PostgreSQL", "Use MySQL"]
+    assert at.expander[0].label == "1 repeated discussions"
+
+
+def test_timeline_topic_tree_and_months(data):
+    _seed(data, with_conflict=False)
+    at = AppTest.from_file(UI).run()
+    assert not at.exception
+    assert at.success[0].value == "No inconsistencies found."
+    assert at.button_group(key="topics").options == ["Database", "Ops"]
+    assert at.button_group(key="topics").value == ["Database", "Ops"]  # all lanes shown
+    html = at.get("iframe")[0].proto.srcdoc
+    assert "Database" in html
+    assert '"kind": "duplicate"' in html  # findings drawn by the script
+    assert "November 2026" in html  # latest month expanded
+    assert "▸ 11/26" in html  # collapsed variant of the month (shown after a click)
+    # The month -> calendar week list was removed; only "repeated discussions" expands
+    assert [e.label for e in at.expander] == ["1 repeated discussions"]
+    assert not any(s.value == "By month" for s in at.subheader)
+
+
+def test_header_and_dark_mode_toggle(data):
+    at = AppTest.from_file(UI).run()
+    assert "bloodhound" in at.sidebar.markdown[0].value
+    at.sidebar.toggle(key="dark_mode").set_value(True).run()
+    assert not at.exception
+    from streamlit import config
+
+    assert config.get_option("theme.base") == "dark"
+    at.sidebar.toggle(key="dark_mode").set_value(False).run()
+    assert config.get_option("theme.base") == "light"
+
+
+def test_sidebar_is_blue():
+    from bloodhound_f14.ui import layout
+
+    assert "#36488B" in layout.SIDEBAR_CSS
+
+
+def test_documents_link_original_and_delete(data):
+    from bloodhound_f14.store import store_original
+
+    reg = data / "processed.json"
+    record_processed("a.html", "meeting", datetime(2026, 11, 1), reg)
+    record_processed("b.html", "meeting", datetime(2026, 11, 2), reg)
+    store_original("a.html", b"<p>original</p>")
+    at = _documents_view()
+    html = at.get("html")[0].proto.body
+    assert 'href="http://localhost:8000/documents/a.html/original"' in html
+    assert "<b>b.html</b>" in html  # no original stored, no link
+
+    at.selectbox(key="doc_pick").set_value("a.html").run()
+    next(b for b in at.button if b.label == "🗑 Delete").click().run()
+    # the confirmation dialog asks first; nothing is deleted yet
+    assert [b.label for b in at.button][-2:] == ["Delete", "Cancel"]
+    assert (data / "store" / "a.html").exists()
+
+
+def test_upload_to_api_builds_multipart(monkeypatch):
+    from bloodhound_f14.ui import api_client
+
+    sent = {}
+
+    class Resp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return b'{"processed": ["x.html"], "findings": []}'
+
+    def fake_urlopen(req, timeout):
+        sent["url"], sent["body"] = req.full_url, req.data
+        sent["type"] = req.headers["Content-type"]
+        return Resp()
+
+    monkeypatch.setattr(api_client.urllib.request, "urlopen", fake_urlopen)
+    assert api_client.upload_to_api([("x.html", b"<p>hi</p>")])["processed"] == ["x.html"]
+    assert sent["url"].endswith("/documents")
+    assert b'filename="x.html"' in sent["body"] and b"<p>hi</p>" in sent["body"]
+    assert sent["type"].startswith("multipart/form-data; boundary=")
+
+
+def test_new_meeting_saves_protocol_when_api_is_down(data, monkeypatch):
+    import urllib.error
+    import urllib.request
+
+    def down(*a, **kw):
+        raise urllib.error.URLError("connection refused")
+
+    monkeypatch.setattr(urllib.request, "urlopen", down)
+    at = AppTest.from_file(UI).run()
+    at.sidebar.radio[0].set_value("New meeting").run()
+    assert at.title[0].value == "New meeting protocol"
+    assert "## Decisions" in at.text_area[0].value
+    at.text_input[0].set_value("Architecture sync")
+    at.text_area[0].set_value("## Decisions\n- Use MySQL.")
+    at.button[0].click().run()
+    assert not at.exception
+    stored = list((data / "store").iterdir())
+    assert len(stored) == 1 and stored[0].name.endswith("-architecture-sync.html")
+    assert "<li>Use MySQL.</li>" in stored[0].read_text()
+    assert (data / "confluence" / stored[0].name).exists()
+    assert "did not answer" in at.warning[0].value
+
+
+def test_sidebar_shows_llm(data):
+    at = AppTest.from_file(UI).run()
+    text = " ".join(m.value for m in at.sidebar.markdown)
+    assert "`llama3.1` via Ollama" in text and "not reachable" in text
+
+
+def test_llm_badge_states():
+    from bloodhound_f14.llm import LLMStatus
+    from bloodhound_f14.ui.layout import llm_badge
+
+    assert "🟢 ready" in llm_badge(LLMStatus("m", "h", True, True))
+    assert "not pulled" in llm_badge(LLMStatus("m", "h", True, False))
+    assert "not reachable" in llm_badge(LLMStatus("m", "h", False, False))

@@ -1,0 +1,70 @@
+# Start everything:   docker compose up --build
+# UI:                 http://localhost:8501
+# API (docs):         http://localhost:8000/docs
+#
+# On first start the "ollama-pull" service downloads the model (several GB, takes a while).
+# The UI shows sample data until real meetings have been processed (SEED_DEMO=0 to disable).
+#
+# Settings come from a .env file next to this file (copy .env.example). The important ones:
+#   OLLAMA_MODEL               which LLM to use (default llama3.1)
+#   BLOODHOUND_EXTRACTOR_URL   another text extractor service (default: built-in)
+
+x-project-volumes: &project-volumes
+  - ./input:/app/input
+  - ./data:/app/data
+  - ./output:/app/output
+  - ./prompt:/app/prompt
+  - ./definitions:/app/definitions
+
+services:
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  ollama-pull:
+    image: ollama/ollama:latest
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["ollama", "pull", "${OLLAMA_MODEL:-llama3.1}"]
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build: .
+    command: ["bloodhound-f14-api", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "8000:8000"
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.1}
+      BLOODHOUND_EXTRACTOR_URL: ${BLOODHOUND_EXTRACTOR_URL:-}  # empty = built-in extractor
+    volumes: *project-volumes
+    depends_on:
+      ollama:
+        condition: service_healthy
+
+  ui:
+    build: .
+    command: ["start-ui"]
+    ports:
+      - "8501:8501"
+    environment:
+      SEED_DEMO: ${SEED_DEMO:-1}
+      OLLAMA_HOST: http://ollama:11434                  # only for the LLM status in the sidebar
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.1}
+      BLOODHOUND_API_URL: http://api:8000               # uploads are processed by the API
+      BLOODHOUND_API_PUBLIC_URL: ${BLOODHOUND_API_PUBLIC_URL:-http://localhost:8000}  # links in the browser
+    volumes: *project-volumes
+
+volumes:
+  ollama:

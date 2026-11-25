@@ -1,0 +1,22 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.env
+.DS_Store
+
+# Input files and processing data are not committed; keep the folders only
+input/*
+!input/.gitkeep
+!input/confluence/
+input/confluence/*
+!input/confluence/.gitkeep
+data/
+output/

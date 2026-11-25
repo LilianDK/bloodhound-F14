@@ -1,0 +1,68 @@
+# Architecture
+
+```
+            ┌──────────────── Docker Compose ───────────────────────────────────┐
+ Browser ──▶│ ui (Streamlit, :8501) ──HTTP──▶ api (FastAPI, :8000) ──▶ ollama   │
+            │        │                             │        │          (:11434) │
+            │        └──── reads/writes ───────────┴── data/, input/, output/   │
+            │                                      └─▶ extractor service (opt.) │
+            └───────────────────────────────────────────────────────────────────┘
+```
+
+- **ui** shows the data and lets you write protocols, upload and delete documents. Anything
+  that needs the LLM is sent to the API.
+- **api** runs the pipeline: store → extract → classify → analyze.
+- **ollama** runs the LLM locally. No document leaves your machine.
+- Both services share the project folders as volumes; all state is in plain JSON/HTML files.
+
+## Pipeline (`pipeline.py`)
+
+| Step | Module | Output |
+|------|--------|--------|
+| 1. keep the original | `store.py` | `data/store/<name>` |
+| 2. extract text | `extract.py` (built-in or external service) | `output/confluence/<name>.txt` |
+| 3. topics | `classify.py` + `prompt/classify_topics.md` | |
+| 4. meeting documentation? | `prompt/classify_meeting.md` | |
+| 5. results (6 types) with source quote | `prompt/extract_items.md` + `definitions/*.md` | `data/items.json`, `data/meetings.json` |
+| 6. Situation / Complication / Solution | `prompt/summarize_scs.md` | `data/processed.json` |
+| 7. per topic: conflicts, repeats | `prompt/analyze_topic.md` | `data/findings.json` |
+| 8. across topics: relations, conflicts, repeats | `prompt/analyze_relations.md` | `data/findings.json` |
+
+Steps 3–6 run per document, 7–8 once per batch over everything stored. Every LLM call asks
+for JSON that matches a schema (temperature 0), so answers can be parsed reliably. Each
+finding carries an `explanation` written by the LLM, shown in the UI.
+
+## Modules (`src/bloodhound_f14/`)
+
+| Module | Responsibility |
+|--------|----------------|
+| `config.py` | all settings from environment variables |
+| `paths.py` | project folders and files; loading prompts and definitions |
+| `prompts.py` | placeholder rendering (`{{definitions}}`, `{{definition:risk}}`, `{{var}}`) |
+| `extract.py` | document → text; built-in and HTTP extractor |
+| `llm.py` | Ollama client and status (model, reachable) |
+| `classify.py` | the LLM steps 3–8 |
+| `pipeline.py` | runs the steps for a batch of documents |
+| `items.py` | `Item`, `Meeting`, `Finding` and their JSON files; topic lineage |
+| `documents.py` | processed-documents list |
+| `store.py` | document store: keep, open, delete (with all derived data) |
+| `protocol.py` | template and HTML for protocols written in the UI |
+| `api.py` | FastAPI endpoints (thin layer over the modules above) |
+| `timeline_svg.py` + `assets/timeline.js` | the timeline graphic (SVG + interactions) |
+| `logo.py` | pixel-art dog: logo, sitting and sleeping poses |
+| `ui/` | Streamlit pages, see `ui/__init__.py` |
+| `demo.py` | sample data |
+| `cli.py` | command line entry points |
+
+## Data files (`data/`)
+
+| File | Content |
+|------|---------|
+| `processed.json` | every processed document: name, date, type, topics, S/C/S summary |
+| `meetings.json` | meetings: source document, title, date, topics |
+| `items.json` | results: type, text, date, source, topic, quote |
+| `findings.json` | conflicts / repeats / relations: kind, topic(s), item ids, explanation |
+| `store/` | the original files |
+
+Item ids are stable hashes of source, type and text, so re-processing a document replaces
+its results instead of duplicating them.

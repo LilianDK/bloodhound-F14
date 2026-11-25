@@ -1,0 +1,10 @@
+[client]
+# Hide the "Deploy" button and developer menu entries
+toolbarMode = "minimal"
+
+[theme]
+base = "light"
+primaryColor = "#CA8A04"
+
+[browser]
+gatherUsageStats = false

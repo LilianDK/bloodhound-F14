@@ -1,0 +1,198 @@
+"""Pixel-art bloodhound logo in yellow, drawn from a character grid."""
+
+from __future__ import annotations
+
+import base64
+
+# Y = yellow, D = darker saddle, E = droopy ear, K = eye / nose, T = tail (first wag frame)
+GRID = (
+    ".................YYYY.....",
+    "................YYYYYY....",
+    "...............EYYYKYYYY..",
+    "T..............EEYYYYYYYYK",
+    "T..............EEYYYYYYYYY",
+    ".T.............EEYYDYYYYD.",
+    ".T............YEEYYYDYYD..",
+    "..T..........YYEEYYYYYD...",
+    "..Y.........YYYEEYYYY.....",
+    "..YDDDDDDDDDDYYYEE........",
+    "..YDDDDDDDDDDDYYY.........",
+    "..YYDDDDDDDDDDYYY.........",
+    "...YYYYYYYYYYYYYY.........",
+    "...YYYYYYYYYYYYYY.........",
+    "...YY.YY.....YY.YY........",
+    "...YY.YY.....YY.YY........",
+    "...YY.YY.....YY.YY........",
+    "...YY.YY.....YY.YY........",
+    "..YYY.YYY...YYY.YYY.......",
+)
+COLORS = {"Y": "#FACC15", "D": "#CA8A04", "E": "#A16207", "K": "#281E14", "T": "#FACC15"}
+# Second wag frame: the tail swings up towards the back. (x, y) pixel positions.
+TAIL_B = ((2, 7), (2, 6), (3, 5), (3, 4), (4, 3), (4, 2))
+WAG = "2.4s"  # one cycle: a few quick wags, then a pause
+# Panting: the tongue hangs out of the mouth and moves in and out.
+TONGUE = "#F472B6"
+TONGUE_SHORT = ((21, 8), (22, 8))
+TONGUE_LONG = ((21, 8), (22, 8), (22, 9))
+PANT = "0.5s"
+# Drool: a drop forms at the tongue tip and falls to the ground.
+DROOL = "#7DD3FC"
+DROOL_X, DROOL_FROM, DROOL_TO = 22, 10, 18
+DROOL_CYCLE = "4s"
+
+
+def _rect(x: int, y: int, pixel: int, color: str) -> str:
+    return (
+        f'<rect x="{x * pixel}" y="{y * pixel}" width="{pixel}" height="{pixel}" fill="{color}"/>'
+    )
+
+
+def _wag(frame: int) -> str:
+    """Discrete opacity animation: the two tail frames alternate quickly, then rest."""
+    a, b = ("1", "0") if frame == 0 else ("0", "1")
+    values = f"{a};{b};{a};{b};{a};{b};{a};{a}"
+    return (
+        f'<animate attributeName="opacity" values="{values}" dur="{WAG}" '
+        'calcMode="discrete" repeatCount="indefinite"/>'
+    )
+
+
+def logo_svg(pixel: int = 4, animated: bool = True) -> str:
+    """The logo as a crisp SVG (one rect per pixel). The tail wags when `animated`."""
+    width, height = len(GRID[0]) * pixel, len(GRID) * pixel
+    body = "".join(
+        _rect(x, y, pixel, COLORS[c])
+        for y, row in enumerate(GRID)
+        for x, c in enumerate(row)
+        if c in COLORS and c != "T"
+    )
+    tail_a = "".join(
+        _rect(x, y, pixel, COLORS["T"])
+        for y, row in enumerate(GRID)
+        for x, c in enumerate(row)
+        if c == "T"
+    )
+    tail = f"<g>{tail_a}</g>"
+    if animated:
+        tail_b = "".join(_rect(x, y, pixel, COLORS["T"]) for x, y in TAIL_B)
+        tail = f'<g>{tail_a}{_wag(0)}</g><g opacity="0">{tail_b}{_wag(1)}</g>'
+    mouth = "".join(_rect(x, y, pixel, TONGUE) for x, y in TONGUE_SHORT)
+    if animated:
+        long_tip = "".join(
+            _rect(x, y, pixel, TONGUE) for x, y in TONGUE_LONG if (x, y) not in TONGUE_SHORT
+        )
+        mouth += (
+            f'<g opacity="0">{long_tip}<animate attributeName="opacity" values="0;1" '
+            f'dur="{PANT}" calcMode="discrete" repeatCount="indefinite"/></g>' + _drool(pixel)
+        )
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+        f'viewBox="0 0 {width} {height}" shape-rendering="crispEdges">'
+        f"{body}{tail}{mouth}</svg>"
+    )
+
+
+def _drool(pixel: int) -> str:
+    """A drop that forms at the tongue, falls in pixel steps and vanishes."""
+    steps = list(range(DROOL_FROM, DROOL_TO + 1))
+    ys = ";".join(str(y * pixel) for y in [DROOL_FROM, DROOL_FROM, *steps])
+    n = len(steps) + 1
+    times = ";".join(["0", "0.5"] + [f"{0.5 + 0.4 * k / (n - 1):.3f}" for k in range(1, n)])
+    return (
+        f'<rect x="{DROOL_X * pixel}" y="{DROOL_FROM * pixel}" width="{pixel}" '
+        f'height="{pixel}" fill="{DROOL}" opacity="0">'
+        f'<animate attributeName="y" values="{ys}" keyTimes="{times}" dur="{DROOL_CYCLE}" '
+        'calcMode="discrete" repeatCount="indefinite"/>'
+        f'<animate attributeName="opacity" values="0;1;0" keyTimes="0;0.5;0.92" '
+        f'dur="{DROOL_CYCLE}" calcMode="discrete" repeatCount="indefinite"/>'
+        "</rect>"
+    )
+
+
+def logo_data_uri(pixel: int = 4) -> str:
+    """The animated logo as a data: URI for <img> tags."""
+    encoded = base64.b64encode(logo_svg(pixel).encode("utf-8")).decode("ascii")
+    return f"data:image/svg+xml;base64,{encoded}"
+
+
+# ---- Poses for the header: sitting, and lying down asleep with floating "z"s -------------
+SIT_GRID = (
+    ".................YYYY.....",
+    "................YYYYYY....",
+    "...............EYYYKYYYY..",
+    "...............EEYYYYYYYYK",
+    "...............EEYYYYYYYYY",
+    "...............EEYYDYYYYD.",
+    "..............YEEYYYDYYD..",
+    ".............YYEEYYYYYD...",
+    "............YYYEEYYYY.....",
+    "...........YYYYYEE........",
+    "..........YDDDDYYY........",
+    ".........YDDDDDYYY........",
+    "........YDDDDDDYYY........",
+    ".......YYDDDDDYYYY........",
+    "......YYYYYYYYYY.YY.......",
+    "......YYYYYYYYY..YY.......",
+    "......YYYYYYYYY..YY.......",
+    "TTT...YYYYYYY....YY.......",
+    "..TYYYYYYYYYY...YYY.......",
+)
+SLEEP_GRID = (
+    "..........................",
+    "..........................",
+    "..........................",
+    "..........................",
+    "..........................",
+    "..........................",
+    "..........................",
+    "..................YYYY....",
+    ".................YYYYYY...",
+    "................EYYYYYYYY.",
+    "................EEKKYYYYYK",
+    "T...............EEYYYYYYYY",
+    ".T.............YEEYYYYYYD.",
+    "..T.YYYYYYYYYYYYEEYYYYD...",
+    "..YYDDDDDDDDDDDYYEE.......",
+    "..YDDDDDDDDDDDDDYYY.......",
+    "..YYDDDDDDDDDDDYYYY.......",
+    "...YYYYYYYYYYYYYYYYYYYY...",
+    "..YYYYY.......YYYYYYYYY...",
+)
+Z_PIXELS = ((0, 0), (1, 0), (2, 0), (2, 1), (1, 2), (0, 3), (1, 3), (2, 3))  # a 3x4 "z"
+Z_COLOR = "#93C5FD"
+Z_SPOTS = ((26, 6), (29, 3), (32, 0))  # three z's rising up and to the right of the head
+
+
+def _grid_rects(grid: tuple[str, ...], pixel: int) -> str:
+    return "".join(
+        _rect(x, y, pixel, COLORS[c])
+        for y, row in enumerate(grid)
+        for x, c in enumerate(row)
+        if c in COLORS
+    )
+
+
+def pose_svg(pose: str, pixel: int = 4) -> str:
+    """ "sit" or "sleep" (lying down, eyes closed, z's floating up one after another).
+    Same canvas as logo_svg plus room on the right for the z's, so poses can be swapped."""
+    grid = SIT_GRID if pose == "sit" else SLEEP_GRID
+    width, height = (len(GRID[0]) + 10) * pixel, len(GRID) * pixel
+    extra = ""
+    if pose == "sleep":
+        for n, (zx, zy) in enumerate(Z_SPOTS):
+            rects = "".join(_rect(zx + x, zy + y, pixel, Z_COLOR) for x, y in Z_PIXELS)
+            extra += (
+                f'<g opacity="0">{rects}<animate attributeName="opacity" values="0;1;1;0" '
+                f'keyTimes="0;0.15;0.75;1" dur="3s" begin="{n}s" repeatCount="indefinite"/></g>'
+            )
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+        f'viewBox="0 0 {width} {height}" shape-rendering="crispEdges">'
+        f"{_grid_rects(grid, pixel)}{extra}</svg>"
+    )
+
+
+def pose_data_uri(pose: str, pixel: int = 4) -> str:
+    """A pose ("sit" or "sleep") as a data: URI for <img> tags."""
+    encoded = base64.b64encode(pose_svg(pose, pixel).encode("utf-8")).decode("ascii")
+    return f"data:image/svg+xml;base64,{encoded}"
