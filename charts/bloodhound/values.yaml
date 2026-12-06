@@ -1,0 +1,16 @@
+# Build the repository Dockerfile and make the image available to your cluster.
+image: bloodhound-f14:0.1.0
+imagePullPolicy: IfNotPresent
+
+ollama:
+  host: http://ollama:11434
+  model: llama3.1
+
+# Browser-facing API URL for document links, not the in-pod API address.
+publicApiUrl: http://localhost:8000
+persistence:
+  size: 5Gi
+  # Empty uses the cluster's default StorageClass.
+  storageClassName: ""
+  # Use a pre-provisioned claim instead of creating one.
+  existingClaim: ""

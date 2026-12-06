@@ -48,6 +48,10 @@ docker compose up --build
   folder: prompt and definition changes apply without rebuilding. Delete `data/` to start
   fresh, `SEED_DEMO=0` disables the sample data.
 
+## Kubernetes
+
+Deploy the API and UI with the [Bloodhound Helm chart](charts/bloodhound/README.md).
+
 ## Configuration
 
 All settings are environment variables (in Docker: the `.env` file). Defaults work locally.
