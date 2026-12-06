@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "Lilian" }]
-dependencies = ["beautifulsoup4>=4.12", "ollama>=0.4"]
+dependencies = ["beautifulsoup4>=4.12", "ollama>=0.4", "langfuse>=3.10,<4"]
 
 [project.optional-dependencies]
 ui = ["streamlit>=1.46", "pandas>=2"]
