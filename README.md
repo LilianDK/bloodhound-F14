@@ -62,7 +62,16 @@ All settings are environment variables (in Docker: the `.env` file). Defaults wo
 | `BLOODHOUND_ROOT` | current folder | project folder with `input/`, `data/`, ... |
 | `SEED_DEMO` | `1` | Docker only: sample data on first start |
 
-The code reads them in one place: `src/bloodhound_f14/config.py`.
+### Optional Langfuse tracing
+
+To trace Ollama calls, set `LANGFUSE_BASE_URL` to your Langfuse instance and set
+`LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` to its project keys. Use `.env` for
+Docker Compose or export the variables for local execution. Restart the API after changing
+these settings. Without all three, no traces are sent. Keep the secret key out of Git.
+
+Each classification or analysis call appears as one generation with its step name, model,
+duration and error status. Prompts, meeting text, responses and exception messages are
+not included. Status checks in the sidebar are not traced.
 
 ### Using another document extractor service
 

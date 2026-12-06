@@ -47,6 +47,9 @@ services:
     environment:
       OLLAMA_HOST: http://ollama:11434
       OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.1}
+      LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
       BLOODHOUND_EXTRACTOR_URL: ${BLOODHOUND_EXTRACTOR_URL:-}  # empty = built-in extractor
     volumes: *project-volumes
     depends_on:

@@ -35,6 +35,7 @@ from bloodhound_f14.items import (
 from bloodhound_f14.llm import ollama_client
 from bloodhound_f14.paths import DEFINITION_TERMS, DEFINITIONS_DIR, PROMPT_DIR
 from bloodhound_f14.prompts import render_prompt
+from bloodhound_f14.tracing import generation
 
 MAX_CHARS = 20_000  # keep prompts within typical local context windows
 
@@ -173,14 +174,15 @@ class Classifier:
         self.definitions_dir = definitions_dir
         self.max_topics = max_topics
 
-    def _ask(self, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
-        response = self.client.chat(
-            model=self.model,
-            messages=[{"role": "user", "content": prompt}],
-            format=schema,
-            options={"temperature": 0},
-        )
-        return json.loads(response.message.content)
+    def _ask(self, step: str, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
+        with generation(step, self.model):
+            response = self.client.chat(
+                model=self.model,
+                messages=[{"role": "user", "content": prompt}],
+                format=schema,
+                options={"temperature": 0},
+            )
+            return json.loads(response.message.content)
 
     def topics(self, text: str, known_topics: list[str] | None = None) -> list[str]:
         """Step 1: up to `max_topics` topics; existing topic names are reused where they fit."""
@@ -193,7 +195,7 @@ class Classifier:
             max_topics=str(self.max_topics),
             known_topics=", ".join(known_topics or []) or "none yet",
         )
-        topics = self._ask(prompt, TOPICS_SCHEMA)["topics"]
+        topics = self._ask("classify_topics", prompt, TOPICS_SCHEMA)["topics"]
         return [t.strip() for t in topics if t.strip()][: self.max_topics]
 
     def extract_items(
@@ -214,7 +216,7 @@ class Classifier:
             input=text[:MAX_CHARS],
             topics=", ".join(topics),
         )
-        result = self._ask(prompt, ITEMS_SCHEMA)
+        result = self._ask("extract_items", prompt, ITEMS_SCHEMA)
         meeting_date = _parse_date(result.get("meeting_date"))
         default = meeting_date or fallback_date or date.today()
         items = [
@@ -247,7 +249,7 @@ class Classifier:
             input=text[:MAX_CHARS],
             topics=", ".join(topics) or "none",
         )
-        result = self._ask(prompt, MEETING_SCHEMA)
+        result = self._ask("classify_meeting", prompt, MEETING_SCHEMA)
         is_meeting = bool(result["is_meeting_documentation"])
         meeting_date, items = (
             self.extract_items(text, source, fallback_date, topics) if is_meeting else (None, [])
@@ -271,7 +273,7 @@ class Classifier:
             input=text[:MAX_CHARS],
             topics=", ".join(topics or []) or "none",
         )
-        result = self._ask(prompt, SCS_SCHEMA)
+        result = self._ask("summarize_scs", prompt, SCS_SCHEMA)
         return {
             part: [b.strip() for b in result.get(part, []) if b.strip()][:4]
             for part in ("situation", "complication", "solution")
@@ -298,7 +300,7 @@ class Classifier:
         )
         known = {i.id for _, meeting_items in lineage for i in meeting_items}
         findings = []
-        for f in self._ask(prompt, FINDINGS_SCHEMA).get("findings", []):
+        for f in self._ask("analyze_topic", prompt, FINDINGS_SCHEMA).get("findings", []):
             ids = tuple(dict.fromkeys(i for i in f.get("item_ids", []) if i in known))
             if f.get("kind") in ("inconsistency", "duplicate") and len(ids) >= 2:
                 findings.append(Finding(f["kind"], topic, ids, f.get("explanation", "").strip()))
@@ -324,7 +326,7 @@ class Classifier:
         )
         by_id = {i.id: i for i in items}
         findings = []
-        for f in self._ask(prompt, FINDINGS_SCHEMA).get("findings", []):
+        for f in self._ask("analyze_relations", prompt, FINDINGS_SCHEMA).get("findings", []):
             ids = tuple(dict.fromkeys(i for i in f.get("item_ids", []) if i in by_id))
             topics = sorted({by_id[i].topic for i in ids})
             if f.get("kind") in FINDING_KINDS and len(ids) >= 2 and len(topics) >= 2:
