@@ -1,0 +1,48 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "bloodhound.name" . }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {{- include "bloodhound.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "bloodhound.selector" . | nindent 8 }}
+    spec:
+      containers:
+        - name: api
+          {{- include "bloodhound.sharedContainer" . | nindent 10 }}
+          command: ["bloodhound-f14-api", "--host", "0.0.0.0", "--port", "8000"]
+          env: {{- include "bloodhound.ollamaEnv" . | nindent 12 }}
+          ports:
+            - name: api
+              containerPort: 8000
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: api
+        - name: ui
+          {{- include "bloodhound.sharedContainer" . | nindent 10 }}
+          command: ["start-ui"]
+          env:
+            {{- include "bloodhound.ollamaEnv" . | nindent 12 }}
+            - name: SEED_DEMO
+              value: "0"
+            - name: BLOODHOUND_API_URL
+              value: "http://localhost:8000"
+            - name: BLOODHOUND_API_PUBLIC_URL
+              value: {{ .Values.publicApiUrl | quote }}
+          ports:
+            - name: ui
+              containerPort: 8501
+          readinessProbe:
+            httpGet:
+              path: /_stcore/health
+              port: ui
+      volumes:
+        - name: files
+          persistentVolumeClaim:
+            claimName: {{ default (include "bloodhound.name" .) .Values.persistence.existingClaim | quote }}
