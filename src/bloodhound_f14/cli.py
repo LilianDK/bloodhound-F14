@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from bloodhound_f14 import __version__
+from bloodhound_f14 import __version__, theme
 from bloodhound_f14.paths import (
     CONFLUENCE_DIR,
     DEFINITIONS_DIR,
@@ -32,7 +32,11 @@ def run_ui() -> None:
 
     defaults = [
         "--client.toolbarMode=minimal",  # no "Deploy" button
-        "--theme.primaryColor=#CA8A04",
+        "--theme.base=dark",
+        f"--theme.primaryColor={theme.CYAN}",
+        f"--theme.backgroundColor={theme.NAVY}",
+        f"--theme.secondaryBackgroundColor={theme.NAVY_LIGHT}",
+        f"--theme.textColor={theme.WHITE}",
         "--browser.gatherUsageStats=false",
     ]
     ui = str(Path(__file__).with_name("ui") / "app.py")

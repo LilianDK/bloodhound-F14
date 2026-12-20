@@ -20,7 +20,9 @@ kubectl port-forward svc/bh-meetings 8501:8501 8000:8000
 ```
 
 Open http://localhost:8501 (UI) or http://localhost:8000/docs (API). The default
-Ollama address assumes a Service named `ollama` in the same namespace. If exposing
+Ollama address assumes a Service named `ollama` in the same namespace. For another local
+LLM server with an OpenAI-compatible API (vLLM, llama.cpp, LocalAI), set
+`ollama.provider=openai` and `ollama.host=http://<service>:<port>/v1`. If exposing
 the API via your own gateway, set `publicApiUrl` to the URL the browser can reach.
 The chart does not configure public access or authentication.
 

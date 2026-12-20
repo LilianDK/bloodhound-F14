@@ -7,7 +7,7 @@ each other.
 After a few meetings nobody knows any more where a topic came from, whether something is
 being discussed again, or whether today's decision contradicts last month's. bloodhound reads
 the minutes (Confluence HTML exports or protocols written directly in the app), lets a
-**local LLM** (Ollama) sort them into topics and result types, and shows the development of
+**local LLM** (Ollama or any local OpenAI-compatible server) sort them into topics and result types, and shows the development of
 every topic on one time axis with the conflicts highlighted.
 
 - **Timeline** – one lane per topic on a real time axis; months open like an accordion.
@@ -58,13 +58,48 @@ All settings are environment variables (in Docker: the `.env` file). Defaults wo
 
 | Variable | Default | Meaning |
 |----------|---------|---------|
-| `OLLAMA_MODEL` | `llama3.1` | LLM used for all steps |
-| `OLLAMA_HOST` | `http://localhost:11434` | where Ollama runs (Docker: set automatically) |
+| `LLM_MODEL` | `llama3.1` | LLM used for all steps (old name `OLLAMA_MODEL` still works) |
+| `LLM_PROVIDER` | `ollama` | `ollama` or `openai` (any local OpenAI-compatible server) |
+| `LLM_URL` | `http://localhost:11434` (`ollama`), `http://localhost:1234/v1` (`openai`) | where the local LLM server runs (old name `OLLAMA_HOST` still works; Docker: the bundled Ollama) |
+| `LLM_API_KEY` | *(empty)* | only if your local server wants a key |
 | `BLOODHOUND_EXTRACTOR_URL` | *(empty = built-in)* | external text extractor service |
 | `BLOODHOUND_API_URL` | `http://localhost:8000` | how the UI server reaches the API |
 | `BLOODHOUND_API_PUBLIC_URL` | = `BLOODHOUND_API_URL` | how your browser reaches the API (links to originals) |
 | `BLOODHOUND_ROOT` | current folder | project folder with `input/`, `data/`, ... |
 | `SEED_DEMO` | `1` | Docker only: sample data on first start |
+
+### Connecting your own local LLM
+
+bloodhound works with any LLM that runs on your own machine or in your own network. It never
+connects to a public cloud: addresses of cloud LLM APIs (OpenAI, Azure, Google, Anthropic,
+OpenRouter, ...) and Ollama cloud models (`...-cloud`) are refused.
+
+| Local server | `LLM_PROVIDER` | `LLM_URL` from Docker | `LLM_URL` without Docker |
+|--------------|----------------|-----------------------|--------------------------|
+| Ollama (bundled container, default) | `ollama` | *(empty)* | – |
+| Ollama on your computer | `ollama` | `http://host.docker.internal:11434` | `http://localhost:11434` |
+| LM Studio | `openai` | `http://host.docker.internal:1234/v1` | `http://localhost:1234/v1` |
+| llama.cpp `llama-server` | `openai` | `http://host.docker.internal:8080/v1` | `http://localhost:8080/v1` |
+| vLLM, LocalAI, Jan, GPU server | `openai` | `http://<host>:<port>/v1` | `http://<host>:<port>/v1` |
+
+Put the values into `.env` (see `.env.example`), set `LLM_MODEL` to the model name your server
+shows, and start only bloodhound, without the bundled Ollama container:
+
+```sh
+docker compose up --build api ui
+```
+
+With the image from Docker Hub alone:
+
+```sh
+docker run -p 8000:8000 --add-host host.docker.internal:host-gateway \
+  -e LLM_PROVIDER=openai -e LLM_URL=http://host.docker.internal:1234/v1 -e LLM_MODEL=qwen3:8b \
+  schiggyldk/bloodhound-f14
+```
+
+The sidebar shows which server and model are in use and whether the model is ready.
+For `openai` servers bloodhound asks for JSON that follows a schema; servers that do not
+support schemas automatically get plain JSON mode with the schema in the prompt.
 
 ### Optional Langfuse tracing
 
@@ -107,7 +142,7 @@ prompts via placeholders (see below). Architecture, modules and data files:
 | Method | Path | Purpose |
 |--------|------|---------|
 | GET | `/health` | status, configured model and extractor |
-| GET | `/llm` | LLM in use; Ollama reachable, model pulled |
+| GET | `/llm` | LLM in use; server reachable, model available |
 | POST | `/extract` | one HTML file → text (built-in extractor; also the extractor contract) |
 | POST | `/classify` | classify a text (topics, meeting yes/no, results, S/C/S) |
 | GET | `/confluence` | files waiting in `input/confluence` |

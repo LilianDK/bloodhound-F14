@@ -12,7 +12,8 @@
 - **ui** shows the data and lets you write protocols, upload and delete documents. Anything
   that needs the LLM is sent to the API.
 - **api** runs the pipeline: store → extract → classify → analyze.
-- **ollama** runs the LLM locally. No document leaves your machine.
+- **ollama** runs the LLM locally. No document leaves your machine. Instead of the bundled
+  Ollama you can connect your own local LLM server (`LLM_PROVIDER`, `LLM_URL`, see README).
 - Both services share the project folders as volumes; all state is in plain JSON/HTML files.
 
 ## Pipeline (`pipeline.py`)
@@ -40,7 +41,7 @@ finding carries an `explanation` written by the LLM, shown in the UI.
 | `paths.py` | project folders and files; loading prompts and definitions |
 | `prompts.py` | placeholder rendering (`{{definitions}}`, `{{definition:risk}}`, `{{var}}`) |
 | `extract.py` | document → text; built-in and HTTP extractor |
-| `llm.py` | Ollama client and status (model, reachable) |
+| `llm.py` | Client for the local LLM (Ollama or OpenAI-compatible), cloud guard, status |
 | `classify.py` | the LLM steps 3–8 |
 | `pipeline.py` | runs the steps for a batch of documents |
 | `items.py` | `Item`, `Meeting`, `Finding` and their JSON files; topic lineage |

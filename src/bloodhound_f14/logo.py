@@ -1,10 +1,12 @@
-"""Pixel-art bloodhound logo in yellow, drawn from a character grid."""
+"""Pixel-art bloodhound logo in cyan, drawn from a character grid."""
 
 from __future__ import annotations
 
 import base64
 
-# Y = yellow, D = darker saddle, E = droopy ear, K = eye / nose, T = tail (first wag frame)
+from bloodhound_f14 import theme
+
+# Y = body (cyan), D = darker saddle, E = droopy ear, K = eye / nose, T = tail (first wag frame)
 GRID = (
     ".................YYYY.....",
     "................YYYYYY....",
@@ -26,17 +28,23 @@ GRID = (
     "...YY.YY.....YY.YY........",
     "..YYY.YYY...YYY.YYY.......",
 )
-COLORS = {"Y": "#FACC15", "D": "#CA8A04", "E": "#A16207", "K": "#281E14", "T": "#FACC15"}
+COLORS = {
+    "Y": theme.CYAN,
+    "D": theme.BLUE,
+    "E": theme.NAVY_LINE,
+    "K": theme.NAVY_DEEP,
+    "T": theme.CYAN,
+}
 # Second wag frame: the tail swings up towards the back. (x, y) pixel positions.
 TAIL_B = ((2, 7), (2, 6), (3, 5), (3, 4), (4, 3), (4, 2))
 WAG = "2.4s"  # one cycle: a few quick wags, then a pause
 # Panting: the tongue hangs out of the mouth and moves in and out.
-TONGUE = "#F472B6"
+TONGUE = theme.WHITE
 TONGUE_SHORT = ((21, 8), (22, 8))
 TONGUE_LONG = ((21, 8), (22, 8), (22, 9))
 PANT = "0.5s"
 # Drool: a drop forms at the tongue tip and falls to the ground.
-DROOL = "#7DD3FC"
+DROOL = theme.ICE
 DROOL_X, DROOL_FROM, DROOL_TO = 22, 10, 18
 DROOL_CYCLE = "4s"
 
@@ -159,7 +167,7 @@ SLEEP_GRID = (
     "..YYYYY.......YYYYYYYYY...",
 )
 Z_PIXELS = ((0, 0), (1, 0), (2, 0), (2, 1), (1, 2), (0, 3), (1, 3), (2, 3))  # a 3x4 "z"
-Z_COLOR = "#93C5FD"
+Z_COLOR = theme.ICE
 Z_SPOTS = ((26, 6), (29, 3), (32, 0))  # three z's rising up and to the right of the head
 
 

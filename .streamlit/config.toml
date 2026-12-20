@@ -3,8 +3,12 @@
 toolbarMode = "minimal"
 
 [theme]
-base = "light"
-primaryColor = "#CA8A04"
+# Colour scheme: see src/bloodhound_f14/theme.py
+base = "dark"
+primaryColor = "#4AAFE7"
+backgroundColor = "#043566"
+secondaryBackgroundColor = "#0A3C6F"
+textColor = "#FFFFFF"
 
 [browser]
 gatherUsageStats = false

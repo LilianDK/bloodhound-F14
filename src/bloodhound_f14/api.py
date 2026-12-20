@@ -113,6 +113,7 @@ class LLMResult(BaseModel):
     reachable: bool
     model_available: bool
     error: str = ""
+    provider: str = "ollama"
 
 
 @lru_cache
@@ -129,14 +130,15 @@ def health() -> dict[str, str]:
     return {
         "status": "ok",
         "version": __version__,
-        "model": cfg.ollama_model,
+        "model": cfg.llm_model,
+        "llm_provider": cfg.llm_provider,
         "extractor": cfg.extractor_url or "built-in",
     }
 
 
 @app.get("/llm", response_model=LLMResult)
 def llm() -> LLMResult:
-    """Which LLM is configured and whether Ollama and the model are available."""
+    """Which LLM is configured and whether the local LLM server and the model are available."""
     return LLMResult(**llm_status().__dict__)
 
 
