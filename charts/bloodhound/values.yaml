@@ -2,9 +2,15 @@
 image: bloodhound-f14:0.1.0
 imagePullPolicy: IfNotPresent
 
+# Local LLM. provider: "ollama" or "openai" (any OpenAI-compatible server in your network,
+# e.g. vLLM or llama.cpp; then host ends in /v1). Public cloud LLM APIs are refused.
 ollama:
+  provider: ollama
   host: http://ollama:11434
   model: llama3.1
+  # Only if the server wants a key. Prefer apiKeySecret (name of a Secret with key "api-key").
+  apiKey: ""
+  apiKeySecret: ""
 
 # Browser-facing API URL for document links, not the in-pod API address.
 publicApiUrl: http://localhost:8000

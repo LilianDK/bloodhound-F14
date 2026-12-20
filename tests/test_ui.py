@@ -160,7 +160,7 @@ def test_intro_text(data):
     intro = next(m.value for m in at.markdown if "bh-intro" in m.value)
     assert "prototype" in intro
     assert "no connection to a public cloud" in intro.lower()
-    assert settings().ollama_model in intro  # names the LLM actually configured
+    assert settings().llm_model in intro  # names the LLM actually configured
 
 
 def test_sidebar_is_navy():

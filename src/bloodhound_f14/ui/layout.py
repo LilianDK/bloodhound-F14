@@ -82,12 +82,12 @@ def _cached_llm_status() -> LLMStatus:
 def llm_badge(status: LLMStatus) -> str:
     """Markdown for the sidebar: which model, and whether it can be used right now."""
     if not status.reachable:
-        state = "🔴 Ollama not reachable"
+        state = f"🔴 {status.provider_label} not reachable"
     elif not status.model_available:
-        state = "🟡 model not pulled yet"
+        state = "🟡 model not pulled yet" if status.provider == "ollama" else "🟡 model not loaded"
     else:
         state = "🟢 ready"
-    return f"**LLM:** `{status.model}` via Ollama  \n{state}"
+    return f"**LLM:** `{status.model}` via {status.provider_label}  \n{state}"
 
 
 def sidebar(views: list[str]) -> str:
@@ -99,7 +99,9 @@ def sidebar(views: list[str]) -> str:
     st.sidebar.toggle("Dark mode", value=True, key="dark_mode")
     st.sidebar.divider()
     status = _cached_llm_status()
-    st.sidebar.markdown(llm_badge(status), help=status.error or f"Ollama at {status.host}")
+    st.sidebar.markdown(
+        llm_badge(status), help=status.error or f"{status.provider_label} at {status.host}"
+    )
     return view
 
 
@@ -107,7 +109,7 @@ INTRO_TEXT = (
     "bloodhound helps you keep track of meeting results. It reads meeting minutes and finds what was "
     "decided, assumed, risked, required, assigned and left open. It sorts the results into topics and shows "
     "how each topic develops over time, with contradictions and repeated discussions highlighted. "
-    "The analysis is done by the language model {model}, which runs locally via Ollama ({host}), not with a "
+    "The analysis is done by the language model {model}, which runs locally via {backend} ({host}), not with a "
     "cloud AI service. bloodhound is a prototype. Features and stored data may still change, so long-term "
     "stable operation is not guaranteed. The application runs on our internal infrastructure and is therefore "
     "subject to the same information security approvals as our other internal applications. There is no "
@@ -118,7 +120,7 @@ INTRO_TEXT = (
 def intro() -> None:
     """Short description above every view: purpose, how it works, prototype, local LLM, no public cloud."""
     status = _cached_llm_status()
-    text = INTRO_TEXT.format(model=status.model, host=status.host)
+    text = INTRO_TEXT.format(model=status.model, backend=status.provider_label, host=status.host)
     color = theme.STEEL if is_dark() else theme.STEEL_DARK
     st.markdown(
         f'<p class="bh-intro" style="color:{color};font-size:0.85rem;line-height:1.5;margin:0 0 0.5rem 0">'

@@ -1,4 +1,4 @@
-"""Classify extracted text with a local Ollama model.
+"""Classify extracted text with a local LLM (Ollama or an OpenAI-compatible local server).
 
 Step 1: topics the text covers.
 Step 2: whether the text is meeting documentation.
@@ -10,9 +10,9 @@ Step 5 (across meetings, per topic): find inconsistencies and repeated discussio
 
 Step 6 (across topics): find relations, conflicts and repeats between different topics.
 
-Every step sends one prompt from prompt/ to Ollama and asks for JSON that follows a schema,
+Every step sends one prompt from prompt/ to the local LLM and asks for JSON that follows a schema,
 with temperature 0 so the answers are as reproducible as possible. The model and host come
-from OLLAMA_MODEL / OLLAMA_HOST (see bloodhound_f14.config).
+from LLM_MODEL / LLM_URL (see bloodhound_f14.config).
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ from bloodhound_f14.items import (
     Meeting,
     topic_lineage,
 )
-from bloodhound_f14.llm import ollama_client
+from bloodhound_f14.llm import llm_client
 from bloodhound_f14.paths import DEFINITION_TERMS, DEFINITIONS_DIR, PROMPT_DIR
 from bloodhound_f14.prompts import render_prompt
 from bloodhound_f14.tracing import generation
@@ -157,8 +157,8 @@ class Classification:
 
 
 class Classifier:
-    """Runs the LLM steps. `client` is an Ollama client (or a fake with the same `chat`
-    method in tests); `model` defaults to OLLAMA_MODEL."""
+    """Runs the LLM steps. `client` is a client from `llm_client()` (or a fake with the
+    same `chat` method in tests); `model` defaults to LLM_MODEL."""
 
     def __init__(
         self,
@@ -168,8 +168,8 @@ class Classifier:
         definitions_dir: Path = DEFINITIONS_DIR,
         max_topics: int = 5,
     ) -> None:
-        self.client = client if client is not None else ollama_client()
-        self.model = model or settings().ollama_model
+        self.client = client if client is not None else llm_client()
+        self.model = model or settings().llm_model
         self.prompt_dir = prompt_dir
         self.definitions_dir = definitions_dir
         self.max_topics = max_topics

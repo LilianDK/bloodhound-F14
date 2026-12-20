@@ -10,6 +10,10 @@ from bloodhound_f14.llm import llm_status
 
 def test_defaults(monkeypatch):
     for var in (
+        "LLM_PROVIDER",
+        "LLM_URL",
+        "LLM_MODEL",
+        "LLM_API_KEY",
         "OLLAMA_HOST",
         "OLLAMA_MODEL",
         "BLOODHOUND_EXTRACTOR_URL",
@@ -18,7 +22,8 @@ def test_defaults(monkeypatch):
     ):
         monkeypatch.delenv(var, raising=False)
     s = settings()
-    assert s.ollama_model == "llama3.1" and s.ollama_host == "http://localhost:11434"
+    assert s.llm_provider == "ollama" and s.llm_model == "llama3.1"
+    assert s.llm_url == "http://localhost:11434" and s.llm_api_key == ""
     assert s.extractor_url == "" and s.api_url == s.public_api_url == "http://localhost:8000"
 
 

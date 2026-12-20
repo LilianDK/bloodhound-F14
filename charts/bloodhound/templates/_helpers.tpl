@@ -19,8 +19,20 @@ volumeMounts:
 {{- end }}
 
 {{- define "bloodhound.ollamaEnv" -}}
-- name: OLLAMA_HOST
+- name: LLM_PROVIDER
+  value: {{ .Values.ollama.provider | default "ollama" | quote }}
+- name: LLM_URL
   value: {{ .Values.ollama.host | quote }}
-- name: OLLAMA_MODEL
+- name: LLM_MODEL
   value: {{ .Values.ollama.model | quote }}
+{{- if .Values.ollama.apiKeySecret }}
+- name: LLM_API_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ .Values.ollama.apiKeySecret | quote }}
+      key: api-key
+{{- else if .Values.ollama.apiKey }}
+- name: LLM_API_KEY
+  value: {{ .Values.ollama.apiKey | quote }}
+{{- end }}
 {{- end }}
