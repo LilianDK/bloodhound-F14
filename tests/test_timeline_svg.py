@@ -3,6 +3,7 @@ import re
 import xml.etree.ElementTree as ET
 from datetime import date
 
+from bloodhound_f14 import theme
 from bloodhound_f14.items import Finding, Item, Meeting, topic_lineage
 from bloodhound_f14.logo import GRID, TAIL_B, TONGUE, TONGUE_LONG, TONGUE_SHORT, logo_svg
 from bloodhound_f14.timeline_svg import PAD, topic_timeline_html, topics_timeline_html
@@ -74,7 +75,7 @@ def test_findings_passed_to_script_and_dark_palette():
     assert data["findings"][0]["ids"] == [FIRST.id, LATER.id]
     assert data["itemMonth"][FIRST.id] == "2026-11"
     assert "<\\/script>" in html  # JSON cannot close the script tag early
-    assert "#FFEBEE" in svg and "#3B1D1F" in dark
+    assert theme.ICE in svg and theme.NAVY_LIGHT in dark  # light and dark scheme
     assert "⚠ 1 in conflict" in _month(svg, "2026-11")
 
 
@@ -101,7 +102,7 @@ def test_logo_svg_wags_tail():
     # 2 tail frames + panting tongue + drool (position and visibility)
     assert animated.count("<animate") == 5
     assert extra_tongue == 1 and TONGUE in animated
-    assert "#FACC15" in animated  # yellow
+    assert theme.CYAN in animated  # cyan body
 
 
 def test_axis_is_one_animated_path():

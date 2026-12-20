@@ -5,7 +5,7 @@ from __future__ import annotations
 import streamlit as st
 
 from bloodhound_f14.ui.documents_page import documents_page
-from bloodhound_f14.ui.layout import apply_theme, sidebar
+from bloodhound_f14.ui.layout import apply_theme, intro, sidebar
 from bloodhound_f14.ui.meeting_page import meeting_page
 from bloodhound_f14.ui.timeline_page import timeline_page
 
@@ -21,6 +21,7 @@ def main() -> None:
     st.set_page_config(page_title="bloodhound", page_icon="🐕", layout="wide")
     view = sidebar(list(VIEWS))
     apply_theme()
+    intro()
     VIEWS[view]()
 
 

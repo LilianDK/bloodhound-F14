@@ -26,6 +26,7 @@ from datetime import date, timedelta
 from html import escape
 from pathlib import Path
 
+from bloodhound_f14 import theme
 from bloodhound_f14.items import Finding, Item, Meeting
 
 TERM_LABELS = {
@@ -36,59 +37,65 @@ TERM_LABELS = {
     "action_item": "Action item",
     "issue": "Issue",
 }
-TERM_COLORS = {
-    "decision": "#2E7D32",
-    "assumption": "#6D4C41",
-    "risk": "#EF6C00",
-    "requirement": "#1565C0",
-    "action_item": "#6A1B9A",
-    "issue": "#AD1457",
-}
 DARK_TERM_COLORS = {
-    "decision": "#66BB6A",
-    "assumption": "#BCAAA4",
-    "risk": "#FFA726",
-    "requirement": "#64B5F6",
-    "action_item": "#BA68C8",
-    "issue": "#F06292",
+    "decision": theme.AQUA,
+    "assumption": theme.STEEL,
+    "risk": theme.WHITE,
+    "requirement": theme.CYAN,
+    "action_item": theme.ICE,
+    "issue": theme.CYAN_BRIGHT,
 }
-CONFLICT_COLOR = "#D32F2F"
-DUPLICATE_COLOR = "#F9A825"
-RELATION_COLOR = "#7E57C2"
+TERM_COLORS = {  # light mode
+    "decision": theme.TEAL,
+    "assumption": theme.STEEL_DARK,
+    "risk": theme.NAVY_DEEP,
+    "requirement": theme.BLUE,
+    "action_item": theme.NAVY_LINE,
+    "issue": theme.CYAN_BRIGHT,
+}
 KIND_LABELS = {"inconsistency": "conflict", "duplicate": "repeat", "relation": "relation"}
-AXIS_COLOR = "#00A3C4"
 
 LIGHT = {
-    "text": "#212121",
-    "muted": "#37474F",
-    "box": "#FFFFFF",
-    "conflict_fill": "#FFEBEE",
-    "repeat_fill": "#FFFDE7",
-    "grid": "#ECEFF1",
-    "spine": "#90A4AE",
-    "dot": "#455A64",
-    "topic": "#263238",
-    "topic_text": "#FFFFFF",
-    "halo": "#FFFFFF",
-    "bg": "#FFFFFF",
-    "button": "#F0F2F6",
-    "summary_fill": "#ECEFF1",
+    "text": theme.NAVY_DEEP,
+    "muted": theme.NAVY_LINE,
+    "box": theme.WHITE,
+    "conflict": theme.NAVY_DEEP,
+    "duplicate": theme.CYAN_BRIGHT,
+    "relation": theme.STEEL_DARK,
+    "axis": theme.BLUE,
+    "conflict_fill": theme.ICE,
+    "repeat_fill": theme.ICE_LIGHT,
+    "grid": theme.ICE_LIGHT,
+    "spine": theme.STEEL,
+    "dot": theme.NAVY_LINE,
+    "topic": theme.NAVY,
+    "topic_text": theme.WHITE,
+    "halo": theme.WHITE,
+    "bg": theme.WHITE,
+    "button": theme.ICE_LIGHT,
+    "summary_fill": theme.ICE_LIGHT,
+    "link": theme.BLUE,
 }
 DARK = {
-    "text": "#ECEFF1",
-    "muted": "#B0BEC5",
-    "box": "#1E222A",
-    "conflict_fill": "#3B1D1F",
-    "repeat_fill": "#3A3315",
-    "grid": "#2A2F38",
-    "spine": "#607D8B",
-    "dot": "#B0BEC5",
-    "topic": "#FACC15",
-    "topic_text": "#1A1A1A",
-    "halo": "#0E1117",
-    "bg": "#0E1117",
-    "button": "#262730",
-    "summary_fill": "#262730",
+    "text": theme.WHITE,
+    "muted": theme.ICE,
+    "box": theme.NAVY_LIGHT,
+    "conflict": theme.WHITE,
+    "duplicate": theme.ICE,
+    "relation": theme.STEEL,
+    "axis": theme.CYAN_BRIGHT,
+    "conflict_fill": theme.BLUE,
+    "repeat_fill": theme.NAVY_LINE,
+    "grid": theme.NAVY_LINE,
+    "spine": theme.STEEL,
+    "dot": theme.ICE,
+    "topic": theme.CYAN,
+    "topic_text": theme.NAVY_DEEP,
+    "halo": theme.NAVY,
+    "bg": theme.NAVY,
+    "button": theme.NAVY_LIGHT,
+    "summary_fill": theme.NAVY_LIGHT,
+    "link": theme.CYAN,
 }
 
 BOX_W = 170
@@ -276,10 +283,10 @@ def topics_timeline_html(
     static = [
         (
             f'<path id="axis" d="M{LEFT - 20},{axis_y} H{LEFT}" fill="none" '
-            f'stroke="{AXIS_COLOR}" stroke-width="3" stroke-linecap="round" '
+            f'stroke="{pal["axis"]}" stroke-width="3" stroke-linecap="round" '
             'marker-end="url(#arrow)"/>'
             f'<text id="axis-t" x="{LEFT}" y="{axis_y + 6}" font-size="17" font-weight="bold" '
-            f'fill="{AXIS_COLOR}">t</text>'
+            f'fill="{pal["axis"]}">t</text>'
         )
     ]
     for n, lane in enumerate(geometry):
@@ -309,17 +316,17 @@ def topics_timeline_html(
     defs = (
         "<defs>"
         f'<marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" '
-        f'markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="{AXIS_COLOR}"/>'
+        f'markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="{pal["axis"]}"/>'
         "</marker>"
         f'<marker id="arrow-inconsistency" viewBox="0 0 10 10" refX="8" refY="5" '
         f'markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" '
-        f'fill="{CONFLICT_COLOR}"/></marker>'
+        f'fill="{pal["conflict"]}"/></marker>'
         f'<marker id="arrow-duplicate" viewBox="0 0 10 10" refX="8" refY="5" '
         f'markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" '
-        f'fill="{DUPLICATE_COLOR}"/></marker>'
+        f'fill="{pal["duplicate"]}"/></marker>'
         f'<marker id="arrow-relation" viewBox="0 0 10 10" refX="8" refY="5" '
         f'markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" '
-        f'fill="{RELATION_COLOR}"/></marker>'
+        f'fill="{pal["relation"]}"/></marker>'
         "</defs>"
     )
     svg = (
@@ -376,9 +383,9 @@ def topics_timeline_html(
         "details": details,
         "labels": KIND_LABELS,
         "colors": {
-            "inconsistency": CONFLICT_COLOR,
-            "duplicate": DUPLICATE_COLOR,
-            "relation": RELATION_COLOR,
+            "inconsistency": pal["conflict"],
+            "duplicate": pal["duplicate"],
+            "relation": pal["relation"],
         },
         "halo": pal["halo"],
     }
@@ -405,12 +412,12 @@ def topics_timeline_html(
                  background: none; color: {pal["muted"]}; font-size: 18px; }}
   #pop .term {{ font-size: 11px; font-weight: bold; letter-spacing: .05em; }}
   #pop .topic {{ display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 9px;
-                 border: 1px solid #CA8A04; font-size: 11px; }}
+                 border: 1px solid {pal["link"]}; font-size: 11px; }}
   #pop .text {{ margin: 6px 0 10px; font-weight: bold; line-height: 1.35; }}
   #pop .meta {{ color: {pal["muted"]}; font-size: 12px; line-height: 1.5; }}
-  #pop blockquote {{ margin: 8px 0; padding: 6px 10px; border-left: 3px solid #CA8A04;
+  #pop blockquote {{ margin: 8px 0; padding: 6px 10px; border-left: 3px solid {pal["link"]};
                      background: {pal["button"]}; font-style: italic; line-height: 1.4; }}
-  #pop a {{ color: #CA8A04; }}
+  #pop a {{ color: {pal["link"]}; }}
   .edge {{ cursor: pointer; pointer-events: stroke; }}
   text.edge {{ pointer-events: all; }}
   #pop .why {{ margin-top: 8px; font-size: 11px; color: {pal["muted"]}; text-transform: uppercase;
@@ -448,7 +455,7 @@ def _segment_frame(width: float, geometry: list[_Lane], pal: dict, axis_y: float
     return (
         seps + spines + f'<line x1="0" y1="20" x2="0" y2="{axis_y + 8}" stroke="{pal["grid"]}" '
         'stroke-width="1"/>'
-        f'<line x1="0" y1="{axis_y - 8}" x2="0" y2="{axis_y + 8}" stroke="{AXIS_COLOR}" '
+        f'<line x1="0" y1="{axis_y - 8}" x2="0" y2="{axis_y + 8}" stroke="{pal["axis"]}" '
         'stroke-width="2"/>'
     )
 
@@ -463,11 +470,11 @@ def _expanded_variant(month, geometry, pal, term_colors, axis_y, conflicted, rep
             x = PAD + (d.day - 1) * ppd
             out.append(
                 f'<line x1="{x:.1f}" y1="{axis_y - 5}" x2="{x:.1f}" y2="{axis_y + 5}" '
-                f'stroke="{AXIS_COLOR}" stroke-width="1.5"/>'
+                f'stroke="{pal["axis"]}" stroke-width="1.5"/>'
                 f'<line x1="{x:.1f}" y1="40" x2="{x:.1f}" y2="{axis_y - 5}" '
                 f'stroke="{pal["grid"]}" stroke-width="1" stroke-dasharray="3,4"/>'
                 f'<text x="{x + 3:.1f}" y="{axis_y - 8}" font-size="10" '
-                f'fill="{AXIS_COLOR}">CW {d.isocalendar()[1]}</text>'
+                f'fill="{pal["axis"]}">CW {d.isocalendar()[1]}</text>'
             )
         d += timedelta(days=1)
     out.append(
@@ -475,7 +482,7 @@ def _expanded_variant(month, geometry, pal, term_colors, axis_y, conflicted, rep
         f'<rect x="0" y="{axis_y + 6}" width="{min(width, 140)}" height="30" '
         'fill="transparent"/>'
         f'<text x="4" y="{axis_y + 26}" font-size="14" font-weight="bold" '
-        f'fill="{AXIS_COLOR}">▾ {calendar.month_name[month.start.month]} '
+        f'fill="{pal["axis"]}">▾ {calendar.month_name[month.start.month]} '
         f"{month.start.year}</text></g>"
     )
 
@@ -488,7 +495,7 @@ def _expanded_variant(month, geometry, pal, term_colors, axis_y, conflicted, rep
             entries = month.lanes[n][col_date]
             x = month.x_of(col_date, ppd)
             has_conflict = any(i.id in conflicted for _, its in entries for i in its)
-            dot = CONFLICT_COLOR if has_conflict else pal["dot"]
+            dot = pal["conflict"] if has_conflict else pal["dot"]
             titles = " / ".join(m.title for m, _ in entries)
             label = [f"{col_date:%Y-%m-%d}", *textwrap.wrap(titles, 26)[:2]]
             boxes.append(
@@ -507,9 +514,9 @@ def _expanded_variant(month, geometry, pal, term_colors, axis_y, conflicted, rep
                 color = term_colors[item.term]
                 fill, stroke, sw = pal["box"], color, 1.5
                 if item.id in conflicted:
-                    fill, stroke, sw = pal["conflict_fill"], CONFLICT_COLOR, 3
+                    fill, stroke, sw = pal["conflict_fill"], pal["conflict"], 3
                 elif item.id in repeated:
-                    fill, stroke, sw = pal["repeat_fill"], DUPLICATE_COLOR, 2
+                    fill, stroke, sw = pal["repeat_fill"], pal["duplicate"], 2
                 edge = top + h if above[col_date] else top
                 connectors.append(
                     f'<line x1="{x:.1f}" y1="{spine_y}" x2="{x:.1f}" y2="{edge:.1f}" '
@@ -551,7 +558,7 @@ def _collapsed_variant(month, geometry, pal, axis_y, conflicted) -> str:
             f'<g class="toggle" data-key="{month.key}"><title>Expand</title>'
             f'<rect x="0" y="{axis_y + 6}" width="{width}" height="30" fill="transparent"/>'
             f'<text x="4" y="{axis_y + 26}" font-size="14" font-weight="bold" '
-            f'fill="{AXIS_COLOR}">▸ {month.start:%m/%y}</text></g>'
+            f'fill="{pal["axis"]}">▸ {month.start:%m/%y}</text></g>'
         ),
     ]
     for n, lane in enumerate(geometry):
@@ -560,7 +567,7 @@ def _collapsed_variant(month, geometry, pal, axis_y, conflicted) -> str:
             continue
         spine_y = lane.spine_y
         conflicts = sum(i.id in conflicted for i in items)
-        color = CONFLICT_COLOR if conflicts else pal["dot"]
+        color = pal["conflict"] if conflicts else pal["dot"]
         lines = [
             f"{len(meetings)} meeting{'s' * (len(meetings) != 1)}",
             f"{len(items)} result{'s' * (len(items) != 1)}",
@@ -577,7 +584,7 @@ def _collapsed_variant(month, geometry, pal, axis_y, conflicted) -> str:
             )
             + (
                 f'<text x="{cx}" y="{spine_y + 32 + 2 * LINE_H}" text-anchor="middle" '
-                f'font-size="11" font-weight="bold" fill="{CONFLICT_COLOR}">'
+                f'font-size="11" font-weight="bold" fill="{pal["conflict"]}">'
                 f"⚠ {conflicts} in conflict</text>"
                 if conflicts
                 else ""

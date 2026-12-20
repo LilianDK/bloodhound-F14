@@ -6,7 +6,7 @@ from html import escape
 
 import streamlit as st
 
-from bloodhound_f14 import paths
+from bloodhound_f14 import paths, theme
 from bloodhound_f14.documents import ProcessedDocument, load_processed
 from bloodhound_f14.pipeline import save_input
 from bloodhound_f14.store import delete_document, original_path
@@ -14,22 +14,22 @@ from bloodhound_f14.ui.api_client import API_ERRORS, api_url, original_url, uplo
 
 DOC_COLUMNS = ("Document name", "Date", "Type", "Topics", "Situation", "Complication", "Solution")
 EMPTY_CELL = '<span class="bh-empty">–</span>'
-DOCS_CSS = """
+DOCS_CSS = f"""
 <style>
-  .bh-docs { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
-  .bh-docs th { text-align: left; font-weight: 600; padding: 8px; opacity: .75;
-                border-bottom: 2px solid rgba(128,128,128,.35); }
-  .bh-docs td { vertical-align: top; padding: 8px; border-bottom: 1px solid rgba(128,128,128,.2); }
-  .bh-docs th:nth-child(1) { width: 13%; } .bh-docs th:nth-child(2) { width: 9%; }
-  .bh-docs th:nth-child(3) { width: 6%; }  .bh-docs th:nth-child(4) { width: 12%; }
-  .bh-docs th:nth-child(n+5) { width: 20%; }
-  .bh-docs ul { margin: 0; padding-left: 1.1em; }
-  .bh-docs li { margin: 0 0 2px 0; }
-  .bh-chip { display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px; border-radius: 10px;
-             border: 1px solid #CA8A04; background: rgba(250,204,21,.18); white-space: nowrap; }
-  .bh-empty { opacity: .45; }
-  .bh-docs a { color: inherit; text-decoration-color: #CA8A04; text-underline-offset: 3px; }
-  .bh-nowrap { white-space: nowrap; }
+  .bh-docs {{ width: 100%; border-collapse: collapse; font-size: 0.85rem; }}
+  .bh-docs th {{ text-align: left; font-weight: 600; padding: 8px; opacity: .75;
+                border-bottom: 2px solid {theme.rgba(theme.ICE, 0.35)}; }}
+  .bh-docs td {{ vertical-align: top; padding: 8px; border-bottom: 1px solid {theme.rgba(theme.ICE, 0.2)}; }}
+  .bh-docs th:nth-child(1) {{ width: 13%; }} .bh-docs th:nth-child(2) {{ width: 9%; }}
+  .bh-docs th:nth-child(3) {{ width: 6%; }}  .bh-docs th:nth-child(4) {{ width: 12%; }}
+  .bh-docs th:nth-child(n+5) {{ width: 20%; }}
+  .bh-docs ul {{ margin: 0; padding-left: 1.1em; }}
+  .bh-docs li {{ margin: 0 0 2px 0; }}
+  .bh-chip {{ display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px; border-radius: 10px;
+             border: 1px solid {theme.CYAN}; background: {theme.rgba(theme.CYAN, 0.18)}; white-space: nowrap; }}
+  .bh-empty {{ opacity: .45; }}
+  .bh-docs a {{ color: inherit; text-decoration-color: {theme.CYAN}; text-underline-offset: 3px; }}
+  .bh-nowrap {{ white-space: nowrap; }}
 </style>
 """
 

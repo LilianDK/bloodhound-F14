@@ -1,7 +1,7 @@
 """Streamlit UI.
 
     app.py            entry point: page setup, sidebar, view switch
-    layout.py         theme (light/dark), sidebar with the animated logo and LLM status
+    layout.py         theme (dark/light, navy/cyan), sidebar with the animated logo and LLM status
     timeline_page.py  "Timeline": configuration, topic lanes on the time axis, findings
     meeting_page.py   "New meeting": write a protocol, save, let the LLM analyze it
     documents_page.py "Documents": list, upload, open original, delete

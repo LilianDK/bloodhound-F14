@@ -136,21 +136,38 @@ def test_timeline_topic_tree_and_months(data):
 
 
 def test_header_and_dark_mode_toggle(data):
-    at = AppTest.from_file(UI).run()
-    assert "bloodhound" in at.sidebar.markdown[0].value
-    at.sidebar.toggle(key="dark_mode").set_value(True).run()
-    assert not at.exception
     from streamlit import config
 
-    assert config.get_option("theme.base") == "dark"
+    from bloodhound_f14 import theme
+
+    at = AppTest.from_file(UI).run()
+    assert "bloodhound" in at.sidebar.markdown[0].value
+    assert not at.exception
+    assert config.get_option("theme.base") == "dark"  # dark (navy) is the default
+    assert config.get_option("theme.backgroundColor") == theme.NAVY
     at.sidebar.toggle(key="dark_mode").set_value(False).run()
     assert config.get_option("theme.base") == "light"
+    assert config.get_option("theme.backgroundColor") == theme.WHITE
+    assert config.get_option("theme.textColor") == theme.NAVY_DEEP
+    at.sidebar.toggle(key="dark_mode").set_value(True).run()
+    assert config.get_option("theme.base") == "dark"
 
 
-def test_sidebar_is_blue():
+def test_intro_text(data):
+    from bloodhound_f14.config import settings
+
+    at = AppTest.from_file(UI).run()
+    intro = next(m.value for m in at.markdown if "bh-intro" in m.value)
+    assert "prototype" in intro
+    assert "no connection to a public cloud" in intro.lower()
+    assert settings().ollama_model in intro  # names the LLM actually configured
+
+
+def test_sidebar_is_navy():
+    from bloodhound_f14 import theme
     from bloodhound_f14.ui import layout
 
-    assert "#36488B" in layout.SIDEBAR_CSS
+    assert theme.NAVY_DEEP in layout.SIDEBAR_CSS
 
 
 def test_documents_link_original_and_delete(data):
