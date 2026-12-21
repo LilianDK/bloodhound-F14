@@ -18,7 +18,7 @@ every topic on one time axis with the conflicts highlighted.
   checked against the timeline.
 - **Documents** – everything processed, with AI topics and a Situation / Complication /
   Solution summary; upload, open the original, delete.
-- Everything runs locally; the LLM in use is shown in the sidebar.
+- Everything runs locally; the intro text names the LLM in use.
 
 Result types (definitions in `definitions/`): `decision`, `assumption`, `risk`,
 `requirement`, `action_item`, `issue`.
@@ -41,7 +41,7 @@ docker compose up --build
 | Ollama | http://localhost:11434 |
 
 - On first start the model is downloaded (`llama3.1`, about 5 GB). The UI works right away
-  with sample data; the sidebar turns 🟢 when the model is ready.
+  with sample data; `GET /llm` shows when the model is ready.
 - Upload documents in **Documents → Upload documents**, or put them into `input/confluence/`
   and call `POST /confluence/process`.
 - `input/`, `data/`, `output/`, `prompt/` and `definitions/` are mounted from the project
@@ -62,6 +62,8 @@ All settings are environment variables (in Docker: the `.env` file). Defaults wo
 | `LLM_PROVIDER` | `ollama` | `ollama` or `openai` (any local OpenAI-compatible server) |
 | `LLM_URL` | `http://localhost:11434` (`ollama`), `http://localhost:1234/v1` (`openai`) | where the local LLM server runs (old name `OLLAMA_HOST` still works; Docker: the bundled Ollama) |
 | `LLM_API_KEY` | *(empty)* | only if your local server wants a key |
+| `LLM_VERIFY_TLS` | `true` | `false` accepts any certificate of the LLM server; better: trust the internal CA with `SSL_CERT_FILE` |
+| `SSL_CERT_FILE` | *(empty)* | PEM file with the CA certificates to trust, for an LLM server with a certificate from an internal CA |
 | `BLOODHOUND_EXTRACTOR_URL` | *(empty = built-in)* | external text extractor service |
 | `BLOODHOUND_API_URL` | `http://localhost:8000` | how the UI server reaches the API |
 | `BLOODHOUND_API_PUBLIC_URL` | = `BLOODHOUND_API_URL` | how your browser reaches the API (links to originals) |
@@ -97,7 +99,7 @@ docker run -p 8000:8000 --add-host host.docker.internal:host-gateway \
   schiggyldk/bloodhound-f14
 ```
 
-The sidebar shows which server and model are in use and whether the model is ready.
+`GET /llm` of the API shows which server and model are in use and whether the model is ready.
 For `openai` servers bloodhound asks for JSON that follows a schema; servers that do not
 support schemas automatically get plain JSON mode with the schema in the prompt.
 
@@ -110,7 +112,7 @@ these settings. Without all three, no traces are sent. Keep the secret key out o
 
 Each classification or analysis call appears as one generation with its step name, model,
 duration and error status. Prompts, meeting text, responses and exception messages are
-not included. Status checks in the sidebar are not traced.
+not included. Status checks (`GET /llm`) are not traced.
 
 ### Using another document extractor service
 

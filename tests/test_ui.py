@@ -239,16 +239,7 @@ def test_new_meeting_saves_protocol_when_api_is_down(data, monkeypatch):
     assert "did not answer" in at.warning[0].value
 
 
-def test_sidebar_shows_llm(data):
+def test_sidebar_does_not_show_llm(data):
     at = AppTest.from_file(UI).run()
     text = " ".join(m.value for m in at.sidebar.markdown)
-    assert "`llama3.1` via Ollama" in text and "not reachable" in text
-
-
-def test_llm_badge_states():
-    from bloodhound_f14.llm import LLMStatus
-    from bloodhound_f14.ui.layout import llm_badge
-
-    assert "🟢 ready" in llm_badge(LLMStatus("m", "h", True, True))
-    assert "not pulled" in llm_badge(LLMStatus("m", "h", True, False))
-    assert "not reachable" in llm_badge(LLMStatus("m", "h", False, False))
+    assert "LLM" not in text and "llama3.1" not in text and "reachable" not in text

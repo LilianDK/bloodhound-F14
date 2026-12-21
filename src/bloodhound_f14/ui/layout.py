@@ -1,11 +1,12 @@
-"""Page frame: dark/light navy-cyan theme and the navy sidebar (animated logo, views, LLM status)."""
+"""Page frame: dark/light navy-cyan theme and the navy sidebar (animated logo, views)."""
 
 from __future__ import annotations
 
 import streamlit as st
 
 from bloodhound_f14 import theme
-from bloodhound_f14.llm import LLMStatus, llm_status
+from bloodhound_f14.config import settings
+from bloodhound_f14.llm import PROVIDERS
 from bloodhound_f14.logo import logo_data_uri, pose_data_uri
 
 SIDEBAR_BLUE = theme.NAVY_DEEP
@@ -74,34 +75,13 @@ def apply_theme() -> None:
         st.rerun()
 
 
-@st.cache_data(ttl=30, show_spinner=False)
-def _cached_llm_status() -> LLMStatus:
-    return llm_status()
-
-
-def llm_badge(status: LLMStatus) -> str:
-    """Markdown for the sidebar: which model, and whether it can be used right now."""
-    if not status.reachable:
-        state = f"🔴 {status.provider_label} not reachable"
-    elif not status.model_available:
-        state = "🟡 model not pulled yet" if status.provider == "ollama" else "🟡 model not loaded"
-    else:
-        state = "🟢 ready"
-    return f"**LLM:** `{status.model}` via {status.provider_label}  \n{state}"
-
-
 def sidebar(views: list[str]) -> str:
-    """Logo, view switch, dark mode toggle and LLM status. Returns the chosen view."""
+    """Logo, view switch and dark mode toggle. Returns the chosen view."""
     st.markdown(SIDEBAR_CSS, unsafe_allow_html=True)
     st.sidebar.markdown(LOGO_CSS + logo_html(), unsafe_allow_html=True)
     view = st.sidebar.radio("View", views)
     st.sidebar.divider()
     st.sidebar.toggle("Dark mode", value=True, key="dark_mode")
-    st.sidebar.divider()
-    status = _cached_llm_status()
-    st.sidebar.markdown(
-        llm_badge(status), help=status.error or f"{status.provider_label} at {status.host}"
-    )
     return view
 
 
@@ -119,8 +99,9 @@ INTRO_TEXT = (
 
 def intro() -> None:
     """Short description above every view: purpose, how it works, prototype, local LLM, no public cloud."""
-    status = _cached_llm_status()
-    text = INTRO_TEXT.format(model=status.model, backend=status.provider_label, host=status.host)
+    cfg = settings()
+    backend = PROVIDERS.get(cfg.llm_provider, cfg.llm_provider)
+    text = INTRO_TEXT.format(model=cfg.llm_model, backend=backend, host=cfg.llm_url)
     color = theme.STEEL if is_dark() else theme.STEEL_DARK
     st.markdown(
         f'<p class="bh-intro" style="color:{color};font-size:0.85rem;line-height:1.5;margin:0 0 0.5rem 0">'

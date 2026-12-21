@@ -18,6 +18,8 @@ def clean_env(monkeypatch):
         "LLM_URL",
         "LLM_MODEL",
         "LLM_API_KEY",
+        "LLM_VERIFY_TLS",
+        "SSL_CERT_FILE",
         "OLLAMA_HOST",
         "OLLAMA_MODEL",
     ):
@@ -131,6 +133,23 @@ def test_status_and_api_key(clean_env, server):
     assert server.requests[-1] == {"path": "/v1/models", "auth": "Bearer local-secret"}
     clean_env.setenv("LLM_MODEL", "mistral")
     assert not llm_status().model_available
+
+
+@pytest.mark.parametrize("provider", ["openai", "ollama"])
+def test_verify_tls_reaches_the_http_client(clean_env, provider):
+    import ssl
+
+    clean_env.setenv("LLM_PROVIDER", provider)
+    clean_env.setenv("LLM_URL", "https://llm.internal/v1")
+
+    def verify_mode():
+        client = llm_client()
+        http = client.http if provider == "openai" else client._client
+        return http._transport._pool._ssl_context.verify_mode
+
+    assert verify_mode() == ssl.CERT_REQUIRED  # default
+    clean_env.setenv("LLM_VERIFY_TLS", "false")
+    assert verify_mode() == ssl.CERT_NONE
 
 
 @pytest.mark.parametrize(

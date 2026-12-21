@@ -16,6 +16,11 @@ volumeMounts:
     mountPath: /app/{{ . }}
     subPath: {{ . }}
 {{- end }}
+{{- if .Values.llm.caConfigMap }}
+  - name: llm-ca
+    mountPath: /etc/bloodhound-ca
+    readOnly: true
+{{- end }}
 {{- end }}
 
 {{- define "bloodhound.llmEnv" -}}
@@ -25,6 +30,12 @@ volumeMounts:
   value: {{ default "http://ollama:11434" .Values.llm.baseUrl | quote }}
 - name: LLM_MODEL
   value: {{ .Values.llm.model | quote }}
+- name: LLM_VERIFY_TLS
+  value: {{ .Values.llm.verifyTls | quote }}
+{{- if .Values.llm.caConfigMap }}
+- name: SSL_CERT_FILE
+  value: {{ printf "/etc/bloodhound-ca/%s" .Values.llm.caKey | quote }}
+{{- end }}
 {{- with .Values.langfuse.baseUrl }}
 - name: LANGFUSE_BASE_URL
   value: {{ . | quote }}

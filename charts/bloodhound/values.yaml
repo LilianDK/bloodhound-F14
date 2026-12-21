@@ -1,7 +1,7 @@
 # Default values. In the cluster they are overridden by values-prod.yaml.
 
 # Public image on Docker Hub (linux/amd64). Use your own registry path if you build it yourself.
-image: docker.io/schiggyldk/bloodhound-f14:0.2.0
+image: docker.io/schiggyldk/bloodhound-f14:0.2.1
 imagePullPolicy: IfNotPresent
 # Only for a private registry, e.g. [{name: registry-access}]
 imagePullSecrets: []
@@ -23,6 +23,13 @@ llm:
   # Empty = http://ollama:11434 (an Ollama Service named "ollama" in the same namespace)
   baseUrl: ""
   model: llama3.1
+  # Certificate of the LLM server. false = accept any certificate (self-signed or internal CA).
+  # Better: leave this true and trust the internal CA with caConfigMap.
+  verifyTls: true
+  # ConfigMap with the PEM certificate(s) of the internal CA under the key caKey. When set, the
+  # app trusts only these certificates for its LLM connection.
+  caConfigMap: ""
+  caKey: ca.crt
 
 # Langfuse tracing of the LLM calls (optional). Active once baseUrl is set and
 # LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY are in the Secret. Self-hosted instance only.

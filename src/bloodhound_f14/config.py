@@ -10,6 +10,8 @@ docker-compose.yml, which in turn reads an optional `.env` file next to it (see 
 | LLM_URL (or OLLAMA_HOST)     | see below                  | API, UI  | where the local LLM server runs |
 | LLM_MODEL (or OLLAMA_MODEL)  | llama3.1                   | API, UI  | model used for every LLM step   |
 | LLM_API_KEY                  | (empty)                    | API, UI  | only if the local server wants a key |
+| LLM_VERIFY_TLS               | true                       | API, UI  | false = accept any certificate of the LLM server |
+| SSL_CERT_FILE                | (empty)                    | API, UI  | PEM file with the CA certificates to trust (read by httpx) |
 | BLOODHOUND_EXTRACTOR_URL     | (empty = built-in)         | API      | external text extractor service |
 | BLOODHOUND_API_URL           | http://localhost:8000      | UI       | how the UI server reaches the API |
 | BLOODHOUND_API_PUBLIC_URL    | = BLOODHOUND_API_URL       | UI       | how the browser reaches the API |
@@ -36,6 +38,7 @@ class Settings:
     llm_url: str
     llm_model: str
     llm_api_key: str
+    llm_verify_tls: bool
     extractor_url: str  # "" means: use the built-in HTML extractor (bloodhound_f14.extract)
     api_url: str
     public_api_url: str
@@ -60,6 +63,7 @@ def settings() -> Settings:
         ),
         llm_model=_env("LLM_MODEL", _env("OLLAMA_MODEL", "llama3.1")),
         llm_api_key=_env("LLM_API_KEY", ""),
+        llm_verify_tls=_env("LLM_VERIFY_TLS", "true").lower() not in ("0", "false", "no", "off"),
         extractor_url=_env("BLOODHOUND_EXTRACTOR_URL", "").rstrip("/"),
         api_url=api_url,
         public_api_url=_env("BLOODHOUND_API_PUBLIC_URL", api_url).rstrip("/"),
