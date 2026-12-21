@@ -1,5 +1,5 @@
-# Build the repository Dockerfile and make the image available to your cluster.
-image: bloodhound-f14:0.1.0
+# Public image on Docker Hub (linux/amd64). Use your own registry path if you build it yourself.
+image: docker.io/schiggyldk/bloodhound-f14:0.2.0
 imagePullPolicy: IfNotPresent
 
 # Local LLM. provider: "ollama" or "openai" (any OpenAI-compatible server in your network,

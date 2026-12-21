@@ -1,7 +1,9 @@
 # Deploy Bloodhound with Helm
 
-Prerequisites: a cluster with a default StorageClass (or a writable PVC), an app image
-available to the cluster, and a reachable Ollama server with the selected model already
+Prerequisites: a cluster with a default StorageClass (or a writable PVC), amd64 nodes (the
+default image `docker.io/schiggyldk/bloodhound-f14:0.2.0` from Docker Hub is built for
+linux/amd64 only), and a reachable local LLM server (Ollama or OpenAI-compatible) with the
+selected model already
 pulled. The chart installs only Bloodhound, not an LLM server or an observability stack.
 
 For an image **without the tracing SDK**, build from the application revision before tracing
