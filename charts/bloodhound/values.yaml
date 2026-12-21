@@ -7,10 +7,10 @@ imagePullPolicy: IfNotPresent
 imagePullSecrets: []
 
 # Secret values do NOT go into the values (the repository is public). They come from a
-# Secret that is created by hand (see README). If it is missing, the pod starts anyway.
+# Secret in the cluster (see README). If it is missing, the pod starts anyway.
 # Possible keys: LLM_API_KEY, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY
 secrets:
-  existingSecret: bloodhound-f14-env
+  existingSecret: bloodhound-secrets
 
 # Local LLM. Only models that run locally or in your own network, no public cloud
 # (public cloud LLM APIs are refused by the app).

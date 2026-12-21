@@ -22,11 +22,14 @@ rollback = Git revert.
 The LLM address is set as a parameter in Argo CD and not in the repository, because the
 repository is public. Provider and model are in [values-prod.yaml](values-prod.yaml).
 
-**API key:** secret values never go into the values. Create the Secret by hand in the
-app's namespace (once, and again when the key changes):
+**API key:** secret values never go into the values. The chart reads the Secret
+`bloodhound-secrets`, which the platform repository provides in the app's namespace. It needs
+the key `LLM_API_KEY` (exactly this name, because `envFrom` uses the keys as variable names),
+optionally also `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`. After changing it, restart
+the deployment. Without the platform repository, create the Secret by hand:
 
 ```sh
-kubectl -n <namespace> create secret generic bloodhound-f14-env \
+kubectl -n <namespace> create secret generic bloodhound-secrets \
   --from-literal=LLM_API_KEY='<key>'
 # optional Langfuse keys: --from-literal=LANGFUSE_PUBLIC_KEY=... --from-literal=LANGFUSE_SECRET_KEY=...
 kubectl -n <namespace> rollout restart deployment bh-<release>
@@ -57,7 +60,7 @@ Open http://localhost:8501 (UI) or http://localhost:8000/docs (API).
 | `llm.provider` | `ollama` | `ollama` or `openai` (OpenAI-compatible: vLLM, llama.cpp, LocalAI, ...) |
 | `llm.baseUrl` | `http://ollama:11434` | server address; for `openai` including `/v1` |
 | `llm.model` | `llama3.1` | model name as the server lists it |
-| `secrets.existingSecret` | `bloodhound-f14-env` | Secret with `LLM_API_KEY` and optional Langfuse keys |
+| `secrets.existingSecret` | `bloodhound-secrets` | Secret with `LLM_API_KEY` and optional Langfuse keys |
 | `langfuse.baseUrl` | *(empty)* | self-hosted Langfuse for tracing |
 | `publicApiUrl` | `http://localhost:8000` | API URL the browser can reach (links to originals) |
 
