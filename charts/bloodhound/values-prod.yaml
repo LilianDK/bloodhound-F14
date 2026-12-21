@@ -1,0 +1,12 @@
+# Values for the cluster.
+# In Argo CD: Path = charts/bloodhound, Helm Values Files = values-prod.yaml
+# Commit + push a change -> Argo CD syncs -> the pod restarts.
+#
+# Set the LLM address as an Argo CD parameter, not here (the repository is public):
+#   llm.baseUrl = https://<your LLM server>/v1
+# The API key goes into the Secret bloodhound-secrets (key LLM_API_KEY), see README.
+
+image: docker.io/schiggyldk/bloodhound-f14:0.2.0
+llm:
+  provider: openai
+  model: gemma-4-31B-it

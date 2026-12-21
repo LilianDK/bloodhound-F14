@@ -1,16 +1,33 @@
-# Build the repository Dockerfile and make the image available to your cluster.
-image: bloodhound-f14:0.1.0
-imagePullPolicy: IfNotPresent
+# Default values. In the cluster they are overridden by values-prod.yaml.
 
-# Local LLM. provider: "ollama" or "openai" (any OpenAI-compatible server in your network,
-# e.g. vLLM or llama.cpp; then host ends in /v1). Public cloud LLM APIs are refused.
-ollama:
+# Public image on Docker Hub (linux/amd64). Use your own registry path if you build it yourself.
+image: docker.io/schiggyldk/bloodhound-f14:0.2.0
+imagePullPolicy: IfNotPresent
+# Only for a private registry, e.g. [{name: registry-access}]
+imagePullSecrets: []
+
+# Secret values do NOT go into the values (the repository is public). They come from a
+# Secret in the cluster (see README). If it is missing, the pod starts anyway.
+# Possible keys: LLM_API_KEY, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY
+secrets:
+  existingSecret: bloodhound-secrets
+
+# Local LLM. Only models that run locally or in your own network, no public cloud
+# (public cloud LLM APIs are refused by the app).
+llm:
+  # ollama = Ollama server
+  # openai = own LLM server with an OpenAI-compatible API (vLLM, llama.cpp, LocalAI, ...)
   provider: ollama
-  host: http://ollama:11434
+  # Server address. ollama: e.g. http://ollama:11434
+  # openai: base URL including /v1, e.g. http://vllm.llm.svc:8000/v1
+  # Empty = http://ollama:11434 (an Ollama Service named "ollama" in the same namespace)
+  baseUrl: ""
   model: llama3.1
-  # Only if the server wants a key. Prefer apiKeySecret (name of a Secret with key "api-key").
-  apiKey: ""
-  apiKeySecret: ""
+
+# Langfuse tracing of the LLM calls (optional). Active once baseUrl is set and
+# LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY are in the Secret. Self-hosted instance only.
+langfuse:
+  baseUrl: ""
 
 # Browser-facing API URL for document links, not the in-pod API address.
 publicApiUrl: http://localhost:8000
