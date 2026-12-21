@@ -18,21 +18,23 @@ volumeMounts:
 {{- end }}
 {{- end }}
 
-{{- define "bloodhound.ollamaEnv" -}}
+{{- define "bloodhound.llmEnv" -}}
 - name: LLM_PROVIDER
-  value: {{ .Values.ollama.provider | default "ollama" | quote }}
+  value: {{ .Values.llm.provider | quote }}
 - name: LLM_URL
-  value: {{ .Values.ollama.host | quote }}
+  value: {{ default "http://ollama:11434" .Values.llm.baseUrl | quote }}
 - name: LLM_MODEL
-  value: {{ .Values.ollama.model | quote }}
-{{- if .Values.ollama.apiKeySecret }}
-- name: LLM_API_KEY
-  valueFrom:
-    secretKeyRef:
-      name: {{ .Values.ollama.apiKeySecret | quote }}
-      key: api-key
-{{- else if .Values.ollama.apiKey }}
-- name: LLM_API_KEY
-  value: {{ .Values.ollama.apiKey | quote }}
+  value: {{ .Values.llm.model | quote }}
+{{- with .Values.langfuse.baseUrl }}
+- name: LANGFUSE_BASE_URL
+  value: {{ . | quote }}
 {{- end }}
+{{- end }}
+
+{{- define "bloodhound.secretEnv" -}}
+# Secret values (LLM_API_KEY, LANGFUSE_*_KEY), see README
+envFrom:
+  - secretRef:
+      name: {{ .Values.secrets.existingSecret | quote }}
+      optional: true
 {{- end }}

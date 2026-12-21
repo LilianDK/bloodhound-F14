@@ -12,11 +12,16 @@ spec:
     metadata:
       labels: {{- include "bloodhound.selector" . | nindent 8 }}
     spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       containers:
         - name: api
           {{- include "bloodhound.sharedContainer" . | nindent 10 }}
           command: ["bloodhound-f14-api", "--host", "0.0.0.0", "--port", "8000"]
-          env: {{- include "bloodhound.ollamaEnv" . | nindent 12 }}
+          env: {{- include "bloodhound.llmEnv" . | nindent 12 }}
+          {{- include "bloodhound.secretEnv" . | nindent 10 }}
           ports:
             - name: api
               containerPort: 8000
@@ -27,8 +32,9 @@ spec:
         - name: ui
           {{- include "bloodhound.sharedContainer" . | nindent 10 }}
           command: ["start-ui"]
+          {{- include "bloodhound.secretEnv" . | nindent 10 }}
           env:
-            {{- include "bloodhound.ollamaEnv" . | nindent 12 }}
+            {{- include "bloodhound.llmEnv" . | nindent 12 }}
             - name: SEED_DEMO
               value: "0"
             - name: BLOODHOUND_API_URL

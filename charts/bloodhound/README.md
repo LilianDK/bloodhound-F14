@@ -3,30 +3,78 @@
 Prerequisites: a cluster with a default StorageClass (or a writable PVC), amd64 nodes (the
 default image `docker.io/schiggyldk/bloodhound-f14:0.2.0` from Docker Hub is built for
 linux/amd64 only), and a reachable local LLM server (Ollama or OpenAI-compatible) with the
-selected model already
-pulled. The chart installs only Bloodhound, not an LLM server or an observability stack.
+selected model available. The chart installs only Bloodhound, not an LLM server or an
+observability stack.
+
+## Argo CD
+
+Same setup as the other apps: Argo CD syncs `charts/bloodhound` with `values-prod.yaml`,
+rollback = Git revert.
+
+| Field | Value |
+|---|---|
+| Repository URL | `https://github.com/LilianDK/bloodhound-F14.git` |
+| Revision | `main` |
+| Path | `charts/bloodhound` |
+| Helm Values Files | `values-prod.yaml` |
+| Helm parameter | `llm.baseUrl` = base URL of your LLM server, e.g. `https://<llm-server>/api/v1` |
+
+The LLM address is set as a parameter in Argo CD and not in the repository, because the
+repository is public. Provider and model are in [values-prod.yaml](values-prod.yaml).
+
+**API key:** secret values never go into the values. Create the Secret by hand in the
+app's namespace (once, and again when the key changes):
+
+```sh
+kubectl -n <namespace> create secret generic bloodhound-f14-env \
+  --from-literal=LLM_API_KEY='<key>'
+# optional Langfuse keys: --from-literal=LANGFUSE_PUBLIC_KEY=... --from-literal=LANGFUSE_SECRET_KEY=...
+kubectl -n <namespace> rollout restart deployment bh-<release>
+```
+
+Both containers read it with `envFrom`. If the Secret is missing, the pod starts anyway
+(the LLM then answers "unauthorized"). Another Secret name: `secrets.existingSecret`.
+
+The sidebar of the UI shows whether the LLM server is reachable; hover over the status
+to see the exact error.
+
+## Helm by hand
+
+```sh
+helm upgrade --install meetings ./charts/bloodhound \
+  --set-string llm.provider=openai \
+  --set-string llm.baseUrl=http://vllm.llm.svc:8000/v1 \
+  --set-string llm.model=qwen3:8b --wait
+kubectl port-forward svc/bh-meetings 8501:8501 8000:8000
+```
+
+Open http://localhost:8501 (UI) or http://localhost:8000/docs (API).
+
+| Value | Default | Meaning |
+|---|---|---|
+| `image` | `docker.io/schiggyldk/bloodhound-f14:0.2.0` | app image |
+| `imagePullSecrets` | `[]` | only for a private registry |
+| `llm.provider` | `ollama` | `ollama` or `openai` (OpenAI-compatible: vLLM, llama.cpp, LocalAI, ...) |
+| `llm.baseUrl` | `http://ollama:11434` | server address; for `openai` including `/v1` |
+| `llm.model` | `llama3.1` | model name as the server lists it |
+| `secrets.existingSecret` | `bloodhound-f14-env` | Secret with `LLM_API_KEY` and optional Langfuse keys |
+| `langfuse.baseUrl` | *(empty)* | self-hosted Langfuse for tracing |
+| `publicApiUrl` | `http://localhost:8000` | API URL the browser can reach (links to originals) |
+
+Public cloud LLM APIs are refused by the app. If exposing the API via your own gateway,
+set `publicApiUrl` to the URL the browser can reach. The chart does not configure public
+access or authentication.
 
 For an image **without the tracing SDK**, build from the application revision before tracing
-was added. From the repository root, replace the example image reference with your registry:
+was added and set `image` to it:
 
 ```sh
 IMAGE=registry.example.org/team/bloodhound:pre-tracing-b359777
 git archive b3597777467bc2e831c831a7617fea9d46256377 | docker build -t "$IMAGE" -
 docker push "$IMAGE"
-
-helm upgrade --install meetings ./charts/bloodhound \
-  --set-string image="$IMAGE" \
-  --set-string ollama.host=http://ollama:11434 \
-  --set-string ollama.model=llama3.1 --wait
-kubectl port-forward svc/bh-meetings 8501:8501 8000:8000
 ```
 
-Open http://localhost:8501 (UI) or http://localhost:8000/docs (API). The default
-Ollama address assumes a Service named `ollama` in the same namespace. For another local
-LLM server with an OpenAI-compatible API (vLLM, llama.cpp, LocalAI), set
-`ollama.provider=openai` and `ollama.host=http://<service>:<port>/v1`. If exposing
-the API via your own gateway, set `publicApiUrl` to the URL the browser can reach.
-The chart does not configure public access or authentication.
+That old revision only knows `OLLAMA_HOST`/`OLLAMA_MODEL`, so it works with Ollama only.
 
 API and UI share a single pod and a volume for `input/`, `data/` and `output/`.
 Prompts and definitions come from the image. Keep the single replica and Recreate
