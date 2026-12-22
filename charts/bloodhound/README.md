@@ -1,7 +1,7 @@
 # Deploy Bloodhound with Helm
 
 Prerequisites: a cluster with a default StorageClass (or a writable PVC), amd64 nodes (the
-default image `docker.io/schiggyldk/bloodhound-f14:0.2.0` from Docker Hub is built for
+default image `docker.io/schiggyldk/bloodhound-f14:0.2.1` from Docker Hub is built for
 linux/amd64 only), and a reachable local LLM server (Ollama or OpenAI-compatible) with the
 selected model available. The chart installs only Bloodhound, not an LLM server or an
 observability stack.
@@ -38,8 +38,18 @@ kubectl -n <namespace> rollout restart deployment bh-<release>
 Both containers read it with `envFrom`. If the Secret is missing, the pod starts anyway
 (the LLM then answers "unauthorized"). Another Secret name: `secrets.existingSecret`.
 
-The sidebar of the UI shows whether the LLM server is reachable; hover over the status
-to see the exact error.
+**LLM server with an internal CA** (error `CERTIFICATE_VERIFY_FAILED`): put the CA certificate
+into a ConfigMap and set the parameter `llm.caConfigMap=llm-ca`:
+
+```sh
+kubectl -n <namespace> create configmap llm-ca --from-file=ca.crt=<internal-ca>.pem
+```
+
+Without the CA file, `llm.verifyTls=false` turns the certificate check off. The API key and the
+meeting texts then go to any server that answers at this address, so use it only in your own
+network.
+
+`GET /llm` of the API shows whether the LLM server is reachable, and the exact error.
 
 ## Helm by hand
 
@@ -55,11 +65,14 @@ Open http://localhost:8501 (UI) or http://localhost:8000/docs (API).
 
 | Value | Default | Meaning |
 |---|---|---|
-| `image` | `docker.io/schiggyldk/bloodhound-f14:0.2.0` | app image |
+| `image` | `docker.io/schiggyldk/bloodhound-f14:0.2.1` | app image |
 | `imagePullSecrets` | `[]` | only for a private registry |
 | `llm.provider` | `ollama` | `ollama` or `openai` (OpenAI-compatible: vLLM, llama.cpp, LocalAI, ...) |
 | `llm.baseUrl` | `http://ollama:11434` | server address; for `openai` including `/v1` |
 | `llm.model` | `llama3.1` | model name as the server lists it |
+| `llm.verifyTls` | `true` | `false` accepts any certificate of the LLM server |
+| `llm.caConfigMap` | *(empty)* | ConfigMap with the internal CA (PEM) |
+| `llm.caKey` | `ca.crt` | key in that ConfigMap |
 | `secrets.existingSecret` | `bloodhound-secrets` | Secret with `LLM_API_KEY` and optional Langfuse keys |
 | `langfuse.baseUrl` | *(empty)* | self-hosted Langfuse for tracing |
 | `publicApiUrl` | `http://localhost:8000` | API URL the browser can reach (links to originals) |

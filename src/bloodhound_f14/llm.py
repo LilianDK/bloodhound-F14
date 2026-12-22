@@ -11,6 +11,9 @@ care which one it gets.
 
 bloodhound never talks to a public cloud LLM: known cloud API hosts and Ollama cloud models
 are refused with a `ValueError` before any request is sent.
+
+An LLM server with a certificate from an internal CA: point SSL_CERT_FILE to a PEM file with that
+CA (httpx reads it). LLM_VERIFY_TLS=false turns the check off instead.
 """
 
 from __future__ import annotations
@@ -69,12 +72,18 @@ def check_local(url: str, model: str = "") -> None:
 class OpenAICompatibleClient:
     """Minimal client for a local OpenAI-compatible server, shaped like `ollama.Client`."""
 
-    def __init__(self, base_url: str, api_key: str = "", timeout: float | None = None) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        api_key: str = "",
+        timeout: float | None = None,
+        verify: bool = True,
+    ) -> None:
         import httpx
 
         headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
         self.base_url = base_url.rstrip("/")
-        self.http = httpx.Client(headers=headers, timeout=timeout)
+        self.http = httpx.Client(headers=headers, timeout=timeout, verify=verify)
 
     def chat(
         self, model: str, messages: list[dict[str, str]], *, format: Any = None, options: Any = None
@@ -128,11 +137,13 @@ def llm_client(timeout: float | None = None):
         )
     check_local(cfg.llm_url, cfg.llm_model)
     if cfg.llm_provider == "openai":
-        return OpenAICompatibleClient(cfg.llm_url, cfg.llm_api_key, timeout)
+        return OpenAICompatibleClient(cfg.llm_url, cfg.llm_api_key, timeout, cfg.llm_verify_tls)
     import ollama
 
     headers = {"Authorization": f"Bearer {cfg.llm_api_key}"} if cfg.llm_api_key else None
-    return ollama.Client(host=cfg.llm_url, timeout=timeout, headers=headers)
+    return ollama.Client(
+        host=cfg.llm_url, timeout=timeout, headers=headers, verify=cfg.llm_verify_tls
+    )
 
 
 @dataclass(frozen=True)

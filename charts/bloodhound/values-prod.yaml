@@ -6,7 +6,7 @@
 #   llm.baseUrl = https://<your LLM server>/v1
 # The API key goes into the Secret bloodhound-secrets (key LLM_API_KEY), see README.
 
-image: docker.io/schiggyldk/bloodhound-f14:0.2.0
+image: docker.io/schiggyldk/bloodhound-f14:0.2.1
 llm:
   provider: openai
   model: gemma-4-31B-it

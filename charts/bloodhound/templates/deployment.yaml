@@ -52,3 +52,8 @@ spec:
         - name: files
           persistentVolumeClaim:
             claimName: {{ default (include "bloodhound.name" .) .Values.persistence.existingClaim | quote }}
+        {{- with .Values.llm.caConfigMap }}
+        - name: llm-ca
+          configMap:
+            name: {{ . | quote }}
+        {{- end }}
