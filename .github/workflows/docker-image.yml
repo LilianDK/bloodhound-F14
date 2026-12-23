@@ -1,0 +1,124 @@
+# Builds the Docker image (linux/amd64), starts it and checks UI and API, then pushes it to
+# Docker Hub as <version from pyproject.toml> and latest.
+#
+# - Pull request: build and check only, nothing is pushed.
+# - Push to Docker Hub: Actions -> "Docker image" -> "Run workflow" (branch main).
+#   Needs the repository secret DOCKERHUB_TOKEN (Docker Hub access token with write access
+#   for schiggyldk). An existing version tag is not overwritten unless "overwrite" is ticked.
+name: Docker image
+
+on:
+  pull_request:
+    paths:
+      - Dockerfile
+      - pyproject.toml
+      - src/**
+      - prompt/**
+      - definitions/**
+      - docker/**
+      - .streamlit/**
+      - scripts/sbom.sh
+      - .github/workflows/docker-image.yml
+  workflow_dispatch:
+    inputs:
+      overwrite:
+        description: Overwrite the version tag if it already exists on Docker Hub
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-image-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE: docker.io/schiggyldk/bloodhound-f14
+  DOCKERHUB_USER: schiggyldk
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version from pyproject.toml
+        id: version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml | head -n 1)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Version: $version"
+
+      - name: Build (linux/amd64)
+        run: docker build --platform linux/amd64 -t "$IMAGE:${{ steps.version.outputs.version }}" .
+
+      - name: Start the image and check UI and API
+        env:
+          TAG: ${{ steps.version.outputs.version }}
+        run: |
+          # No LLM in CI: an unreachable local address, so /llm must answer "not reachable".
+          llm="-e LLM_PROVIDER=openai -e LLM_URL=http://127.0.0.1:9/v1 -e LLM_MODEL=ci-model"
+          docker run -d --name api -p 8000:8000 $llm "$IMAGE:$TAG"
+          docker run -d --name ui -p 8501:8501 $llm -e SEED_DEMO=1 "$IMAGE:$TAG" start-ui
+
+          wait_for() {
+            for _ in $(seq 1 60); do curl -fsS "$1" > /dev/null 2>&1 && return 0; sleep 2; done
+            echo "No answer from $1"; return 1
+          }
+          ok=1
+          wait_for http://127.0.0.1:8000/health || ok=0
+          wait_for http://127.0.0.1:8501/_stcore/health || ok=0
+          if [ "$ok" = 1 ]; then
+            curl -fsS http://127.0.0.1:8000/health; echo
+            llm_json=$(curl -fsS http://127.0.0.1:8000/llm); echo "$llm_json"
+            echo "$llm_json" | grep -q '"model":"ci-model"' || ok=0
+            echo "$llm_json" | grep -q '"reachable":false' || ok=0
+            curl -fsS http://127.0.0.1:8501/ | grep -qi '<html' || ok=0
+            v=$(docker run --rm "$IMAGE:$TAG" python -c "import bloodhound_f14; print(bloodhound_f14.__version__)")
+            echo "Package version in the image: $v"
+            [ "$v" = "$TAG" ] || ok=0
+          fi
+          if [ "$ok" != 1 ]; then
+            echo "::group::api log"; docker logs api; echo "::endgroup::"
+            echo "::group::ui log"; docker logs ui; echo "::endgroup::"
+            exit 1
+          fi
+          docker rm -f api ui
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: SBOM
+        run: sh scripts/sbom.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom-${{ steps.version.outputs.version }}
+          path: sbom/bloodhound-f14.cdx.json
+
+      - name: Log in to Docker Hub
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          test -n "$DOCKERHUB_TOKEN" || { echo "Secret DOCKERHUB_TOKEN is missing"; exit 1; }
+          echo "$DOCKERHUB_TOKEN" | docker login docker.io -u "$DOCKERHUB_USER" --password-stdin
+
+      - name: Push to Docker Hub
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          TAG: ${{ steps.version.outputs.version }}
+          OVERWRITE: ${{ inputs.overwrite }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "Push only from main (this run: $GITHUB_REF)"; exit 1
+          fi
+          if docker manifest inspect "$IMAGE:$TAG" > /dev/null 2>&1 && [ "$OVERWRITE" != "true" ]; then
+            echo "$IMAGE:$TAG already exists. Raise the version or tick overwrite."; exit 1
+          fi
+          docker tag "$IMAGE:$TAG" "$IMAGE:latest"
+          docker push "$IMAGE:$TAG"
+          docker push "$IMAGE:latest"
+          echo "Pushed $IMAGE:$TAG and latest" >> "$GITHUB_STEP_SUMMARY"
