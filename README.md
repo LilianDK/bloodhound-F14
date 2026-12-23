@@ -52,6 +52,16 @@ docker compose up --build
 
 Deploy the API and UI with the [Bloodhound Helm chart](charts/bloodhound/README.md).
 
+## Docker image
+
+The GitHub Actions workflow [Docker image](.github/workflows/docker-image.yml) builds the image for
+linux/amd64, starts it and checks UI and API. On a pull request it stops there. To publish, raise
+the version in `pyproject.toml` (and `src/bloodhound_f14/__init__.py`), merge, then start the
+workflow on `main` under **Actions → Docker image → Run workflow**. It pushes
+`schiggyldk/bloodhound-f14:<version>` and `latest` to Docker Hub and attaches a fresh SBOM to
+the run. It needs the repository secret `DOCKERHUB_TOKEN` (Docker Hub access token with write
+access).
+
 ## Configuration
 
 All settings are environment variables (in Docker: the `.env` file). Defaults work locally.
@@ -209,7 +219,8 @@ Docker image with version, license and dependencies (CycloneDX 1.6, JSON). It do
 Debian packages of the base image `python:3.12-slim` or the separate Ollama container.
 
 Dependencies are not pinned, so an image built later can contain newer versions. Update the file
-with every release (needs [uv](https://docs.astral.sh/uv/)):
+with every release (needs [uv](https://docs.astral.sh/uv/)); the Docker image workflow also
+writes it for every build (run artifact `sbom-<version>`):
 
 ```bash
 sh scripts/sbom.sh
