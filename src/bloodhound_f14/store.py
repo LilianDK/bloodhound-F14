@@ -3,13 +3,13 @@ be opened again, and removes a document together with everything extracted from 
 
 from __future__ import annotations
 
-import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from bloodhound_f14 import paths
-from bloodhound_f14.documents import load_processed
+from bloodhound_f14.documents import load_processed, save_processed
 from bloodhound_f14.items import (
+    Finding,
     load_findings,
     load_items,
     load_meetings,
@@ -23,8 +23,9 @@ MEDIA_TYPES = {".html": "text/html", ".htm": "text/html", ".txt": "text/plain"}
 
 def safe_name(name: str) -> str:
     """The plain file name; rejects empty, hidden and path-like names."""
-    clean = Path(name.replace("\\", "/")).name
-    if not clean or clean.startswith(".") or clean != name.replace("\\", "/").split("/")[-1]:
+    posix = name.replace("\\", "/")
+    clean = Path(posix).name
+    if not clean or clean.startswith(".") or clean != posix.split("/")[-1]:
         raise ValueError(f"Invalid document name: {name!r}")
     return clean
 
@@ -67,49 +68,51 @@ def delete_document(name: str) -> Deletion:
     """Remove a document everywhere: original, input file, extracted text, processed list,
     its meeting, its results and findings that no longer connect two results."""
     name = safe_name(name)
-    removed_original = False
-    if (orig := original_path(name)) is not None:
-        orig.unlink()
-        removed_original = True
-    for page in paths.list_confluence_pages(paths.CONFLUENCE_DIR):
-        if page.name == name:
-            rel = page.relative_to(paths.CONFLUENCE_DIR)
-            page.unlink()
-            for suffix in (".txt", ".json"):
-                out = (paths.CONFLUENCE_OUTPUT_DIR / rel).with_suffix(suffix)
-                if out.is_file():
-                    out.unlink()
-
-    docs = [d for d in load_processed(paths.PROCESSED_FILE) if d.name != name]
+    original = _delete_original(name)
+    _delete_pages(name)
     if paths.PROCESSED_FILE.is_file():
-        paths.PROCESSED_FILE.write_text(
-            json.dumps([d.to_dict() for d in docs], indent=2, ensure_ascii=False),
-            encoding="utf-8",
-        )
+        save_processed(d for d in load_processed() if d.name != name)
 
-    items = load_items(paths.ITEMS_FILE)
+    items, meetings, findings = load_items(), load_meetings(), load_findings()
     kept_items = [i for i in items if i.source != name]
-    removed_ids = {i.id for i in items} - {i.id for i in kept_items}
-    meetings = load_meetings(paths.MEETINGS_FILE)
     kept_meetings = [m for m in meetings if m.source != name]
-    findings = load_findings(paths.FINDINGS_FILE)
-    kept_findings = []
-    for f in findings:
-        ids = tuple(i for i in f.item_ids if i not in removed_ids)
-        if len(ids) >= 2:
-            kept_findings.append(
-                f if ids == f.item_ids else type(f)(f.kind, f.topic, ids, f.explanation)
-            )
-    if len(kept_items) != len(items):
-        save_items(kept_items, paths.ITEMS_FILE)
-    if len(kept_meetings) != len(meetings):
-        save_meetings(kept_meetings, paths.MEETINGS_FILE)
-    if len(kept_findings) != len(findings) or kept_findings != findings:
-        save_findings(kept_findings, paths.FINDINGS_FILE)
+    kept_findings = _without_items(findings, {i.id for i in items} - {i.id for i in kept_items})
+    if kept_items != items:
+        save_items(kept_items)
+    if kept_meetings != meetings:
+        save_meetings(kept_meetings)
+    if kept_findings != findings:
+        save_findings(kept_findings)
     return Deletion(
         document=name,
-        original=removed_original,
+        original=original,
         items=len(items) - len(kept_items),
         meetings=len(meetings) - len(kept_meetings),
         findings=len(findings) - len(kept_findings),
     )
+
+
+def _delete_original(name: str) -> bool:
+    """Remove the stored original; False if there was none."""
+    path = original_path(name)
+    if path is None:
+        return False
+    path.unlink()
+    return True
+
+
+def _delete_pages(name: str) -> None:
+    """Remove the input files with this name and what was written to output/ for them."""
+    for page in paths.list_confluence_pages(paths.CONFLUENCE_DIR):
+        if page.name == name:
+            page.unlink()
+            for suffix in (".txt", ".json"):
+                paths.output_file(page, suffix).unlink(missing_ok=True)
+
+
+def _without_items(findings: list[Finding], removed_ids: set[str]) -> list[Finding]:
+    """Findings without the removed results; those left with fewer than two are dropped."""
+    kept = [
+        replace(f, item_ids=tuple(i for i in f.item_ids if i not in removed_ids)) for f in findings
+    ]
+    return [f for f in kept if len(f.item_ids) >= 2]

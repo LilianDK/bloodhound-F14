@@ -69,7 +69,7 @@ services:
       - "8501:8501"
     environment:
       SEED_DEMO: ${SEED_DEMO:-1}
-      # only for the LLM status in the sidebar
+      # only for the intro text, which names the LLM in use
       LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
       LLM_URL: ${LLM_URL:-http://ollama:11434}
       LLM_MODEL: ${LLM_MODEL:-${OLLAMA_MODEL:-llama3.1}}

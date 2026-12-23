@@ -39,20 +39,28 @@ finding carries an `explanation` written by the LLM, shown in the UI.
 |--------|----------------|
 | `config.py` | all settings from environment variables |
 | `paths.py` | project folders and files; loading prompts and definitions |
+| `jsonstore.py` | reading and writing lists of records as JSON |
+| `multipart.py` | file uploads to the API and to an extractor service |
 | `prompts.py` | placeholder rendering (`{{definitions}}`, `{{definition:risk}}`, `{{var}}`) |
 | `extract.py` | document → text; built-in and HTTP extractor |
 | `llm.py` | Client for the local LLM (Ollama or OpenAI-compatible), cloud guard, status |
 | `classify.py` | the LLM steps 3–8 |
+| `schemas.py` | JSON schemas of the LLM answers |
+| `tracing.py` | optional Langfuse tracing of the LLM calls |
 | `pipeline.py` | runs the steps for a batch of documents |
 | `items.py` | `Item`, `Meeting`, `Finding` and their JSON files; topic lineage |
 | `documents.py` | processed-documents list |
 | `store.py` | document store: keep, open, delete (with all derived data) |
 | `protocol.py` | template and HTML for protocols written in the UI |
 | `api.py` | FastAPI endpoints (thin layer over the modules above) |
-| `timeline_svg.py` + `assets/timeline.js` | the timeline graphic (SVG + interactions) |
+| `timeline_svg.py` | the timeline graphic: SVG and the HTML page around it |
+| `timeline_layout.py` | positions of months, lanes and boxes |
+| `timeline_palette.py` | labels and colours of the timeline |
+| `assets/timeline.js`, `assets/timeline.css` | interactions and style of the timeline |
+| `theme.py` | colour scheme of the whole UI |
 | `logo.py` | pixel-art dog: logo, sitting and sleeping poses |
 | `ui/` | Streamlit pages, see `ui/__init__.py` |
-| `demo.py` | sample data |
+| `demo.py`, `demo_data.py` | writes the sample project / its content |
 | `cli.py` | command line entry points |
 
 ## Data files (`data/`)

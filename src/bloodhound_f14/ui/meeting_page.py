@@ -7,7 +7,6 @@ from datetime import date
 
 import streamlit as st
 
-from bloodhound_f14 import paths
 from bloodhound_f14.documents import load_processed
 from bloodhound_f14.items import load_findings, load_items, load_meetings
 from bloodhound_f14.protocol import TEMPLATE, protocol_filename, protocol_html
@@ -39,10 +38,10 @@ def meeting_page() -> None:
         st.error("Please enter a title.")
         return
 
-    existing = {d.name for d in load_processed(paths.PROCESSED_FILE)}
+    existing = {d.name for d in load_processed()}
     name = protocol_filename(title, when, existing)
     content = protocol_html(title.strip(), when, participants, text).encode("utf-8")
-    before = [[f.kind, list(f.item_ids)] for f in load_findings(paths.FINDINGS_FILE)]
+    before = [[f.kind, list(f.item_ids)] for f in load_findings()]
     if submit_documents([(name, content)]) is None:
         return
     st.session_state["protocol_round"] = form_round + 1
@@ -53,13 +52,13 @@ def meeting_page() -> None:
 def show_protocol_result(result: dict) -> None:
     """What the LLM made of the new protocol: its results and the new findings that touch it."""
     name = result["name"]
-    items = load_items(paths.ITEMS_FILE)
-    meetings = load_meetings(paths.MEETINGS_FILE)
+    items = load_items()
+    meetings = load_meetings()
     mine = [i.id for i in items if i.source == name]
     before = {(kind, tuple(ids)) for kind, ids in result["before"]}
     new = [
         f
-        for f in load_findings(paths.FINDINGS_FILE)
+        for f in load_findings()
         if set(mine) & set(f.item_ids) and (f.kind, f.item_ids) not in before
     ]
     st.success(f"Saved and analyzed **{name}**: {len(mine)} results extracted.")

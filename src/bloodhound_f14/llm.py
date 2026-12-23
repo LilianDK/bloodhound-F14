@@ -69,6 +69,10 @@ def check_local(url: str, model: str = "") -> None:
         )
 
 
+def _auth_headers(api_key: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {api_key}"} if api_key else {}
+
+
 class OpenAICompatibleClient:
     """Minimal client for a local OpenAI-compatible server, shaped like `ollama.Client`."""
 
@@ -81,9 +85,8 @@ class OpenAICompatibleClient:
     ) -> None:
         import httpx
 
-        headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
         self.base_url = base_url.rstrip("/")
-        self.http = httpx.Client(headers=headers, timeout=timeout, verify=verify)
+        self.http = httpx.Client(headers=_auth_headers(api_key), timeout=timeout, verify=verify)
 
     def chat(
         self, model: str, messages: list[dict[str, str]], *, format: Any = None, options: Any = None
@@ -98,7 +101,8 @@ class OpenAICompatibleClient:
                 "type": "json_schema",
                 "json_schema": {"name": "result", "schema": format},
             }
-        response = self.http.post(f"{self.base_url}/chat/completions", json=body)
+        url = f"{self.base_url}/chat/completions"
+        response = self.http.post(url, json=body)
         if response.status_code in (400, 422) and format is not None:
             # Some servers do not support JSON schemas: fall back to plain JSON mode and put
             # the schema into the prompt.
@@ -107,7 +111,7 @@ class OpenAICompatibleClient:
                 {**messages[-1], "content": messages[-1]["content"] + hint}
             ]
             body["response_format"] = {"type": "json_object"}
-            response = self.http.post(f"{self.base_url}/chat/completions", json=body)
+            response = self.http.post(url, json=body)
         response.raise_for_status()
         content = response.json()["choices"][0]["message"]["content"] or ""
         return SimpleNamespace(message=SimpleNamespace(content=_strip_fences(content)))
@@ -140,9 +144,11 @@ def llm_client(timeout: float | None = None):
         return OpenAICompatibleClient(cfg.llm_url, cfg.llm_api_key, timeout, cfg.llm_verify_tls)
     import ollama
 
-    headers = {"Authorization": f"Bearer {cfg.llm_api_key}"} if cfg.llm_api_key else None
     return ollama.Client(
-        host=cfg.llm_url, timeout=timeout, headers=headers, verify=cfg.llm_verify_tls
+        host=cfg.llm_url,
+        timeout=timeout,
+        headers=_auth_headers(cfg.llm_api_key),
+        verify=cfg.llm_verify_tls,
     )
 
 
@@ -170,19 +176,21 @@ def _same_model(configured: str, installed: str) -> bool:
     return installed.split(":", 1)[0] == configured
 
 
+def _model_names(listed: Any) -> list[str]:
+    """Model names in the answer of `client.list()`: an object from ollama, or a plain dict from
+    `OpenAICompatibleClient`."""
+    if isinstance(listed, dict):
+        return [m.get("model") or m.get("name") or "" for m in listed["models"]]
+    return [m.model or "" for m in listed.models]
+
+
 def llm_status(client=None, timeout: float = 2.0) -> LLMStatus:
     """Ask the LLM server which models it has. Never raises: problems end up in `error`."""
     cfg = settings()
-    base = (cfg.llm_model, cfg.llm_url)
+    base = {"model": cfg.llm_model, "host": cfg.llm_url, "provider": cfg.llm_provider}
     try:
         client = client or llm_client(timeout=timeout)
-        listed = client.list()
-        # ollama>=0.4 returns objects, older versions plain dicts
-        models = listed["models"] if isinstance(listed, dict) else listed.models
-        names = [
-            m.get("model") or m.get("name") if isinstance(m, dict) else m.model for m in models
-        ]
-        available = any(_same_model(cfg.llm_model, n or "") for n in names)
-        return LLMStatus(*base, True, available, provider=cfg.llm_provider)
+        available = any(_same_model(cfg.llm_model, n) for n in _model_names(client.list()))
+        return LLMStatus(**base, reachable=True, model_available=available)
     except Exception as exc:  # noqa: BLE001 - any connection problem means "not reachable"
-        return LLMStatus(*base, False, False, str(exc), provider=cfg.llm_provider)
+        return LLMStatus(**base, reachable=False, model_available=False, error=str(exc))

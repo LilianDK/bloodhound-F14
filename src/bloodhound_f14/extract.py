@@ -21,7 +21,6 @@ import json
 import mimetypes
 import re
 import urllib.request
-import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -29,6 +28,7 @@ from typing import Protocol
 from bs4 import BeautifulSoup
 
 from bloodhound_f14.config import settings
+from bloodhound_f14.multipart import multipart_request
 
 # Confluence exports wrap the page body in one of these; fall back to <body>.
 _CONTENT_SELECTORS = ("#main-content", ".wiki-content", "#content", "body")
@@ -92,22 +92,8 @@ class HttpExtractor:
         self.timeout = timeout
 
     def __call__(self, path: Path) -> ExtractedText:
-        boundary = uuid.uuid4().hex
         mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
-        body = (
-            (
-                f'--{boundary}\r\nContent-Disposition: form-data; name="file"; '
-                f'filename="{path.name}"\r\nContent-Type: {mime}\r\n\r\n'
-            ).encode()
-            + path.read_bytes()
-            + f"\r\n--{boundary}--\r\n".encode()
-        )
-        request = urllib.request.Request(
-            self.url,
-            data=body,
-            method="POST",
-            headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
-        )
+        request = multipart_request(self.url, "file", [(path.name, path.read_bytes(), mime)])
         with urllib.request.urlopen(request, timeout=self.timeout) as response:
             answer = json.loads(response.read())
         if "text" not in answer:

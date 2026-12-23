@@ -180,6 +180,7 @@ bloodhound-f14/
 ├── data/                 generated: JSON data + store/ with the originals
 ├── output/               generated: extracted text and LLM answer per document
 ├── docs/                 architecture, extractor service
+├── sbom/                 software bill of materials (CycloneDX)
 ├── src/bloodhound_f14/   the code (see docs/architecture.md)
 └── tests/
 ```
@@ -199,6 +200,19 @@ bloodhound-f14                   # show folders and file counts
 
 pytest                           # tests use a fake LLM, no Ollama needed
 ruff check . && ruff format --check .
+```
+
+## Software bill of materials (SBOM)
+
+[`sbom/bloodhound-f14.cdx.json`](sbom/bloodhound-f14.cdx.json) lists every Python package of the
+Docker image with version, license and dependencies (CycloneDX 1.6, JSON). It does not cover the
+Debian packages of the base image `python:3.12-slim` or the separate Ollama container.
+
+Dependencies are not pinned, so an image built later can contain newer versions. Update the file
+with every release (needs [uv](https://docs.astral.sh/uv/)):
+
+```bash
+sh scripts/sbom.sh
 ```
 
 ## License

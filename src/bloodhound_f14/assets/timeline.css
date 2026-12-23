@@ -1,0 +1,34 @@
+  body { margin: 0; background: transparent; color: $text;
+         font-family: Helvetica, Arial, sans-serif;
+         color-scheme: $color_scheme; }
+  .bar { display: flex; gap: 8px; align-items: center; margin: 0 0 4px 0; font-size: 12px; }
+  .bar button { background: $button; color: $text; border: 1px solid
+                $grid; border-radius: 6px; padding: 3px 10px; cursor: pointer;
+                font-size: 12px; }
+  .bar span { color: $muted; }
+  .wrap { overflow-x: auto; }
+  .toggle { cursor: pointer; }
+  .toggle:hover text { text-decoration: underline; }
+  .item { cursor: pointer; }
+  .item:hover rect { filter: drop-shadow(0 2px 4px rgba(0,0,0,.25)); }
+  #pop { position: absolute; display: none; z-index: 10; width: 360px; padding: 14px 16px;
+          background: $box; color: $text; border: 1px solid $grid;
+          border-radius: 10px; box-shadow: 0 8px 28px rgba(0,0,0,.28); font-size: 13px; }
+  #pop .close { position: absolute; top: 6px; right: 10px; cursor: pointer; border: 0;
+                 background: none; color: $muted; font-size: 18px; }
+  #pop .term { font-size: 11px; font-weight: bold; letter-spacing: .05em; }
+  #pop .topic { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 9px;
+                 border: 1px solid $link; font-size: 11px; }
+  #pop .text { margin: 6px 0 10px; font-weight: bold; line-height: 1.35; }
+  #pop .meta { color: $muted; font-size: 12px; line-height: 1.5; }
+  #pop blockquote { margin: 8px 0; padding: 6px 10px; border-left: 3px solid $link;
+                     background: $button; font-style: italic; line-height: 1.4; }
+  #pop a { color: $link; }
+  .edge { cursor: pointer; pointer-events: stroke; }
+  text.edge { pointer-events: all; }
+  #pop .why { margin-top: 8px; font-size: 11px; color: $muted; text-transform: uppercase;
+              letter-spacing: .05em; }
+  #pop ul.linked { margin: 6px 0 0; padding-left: 18px; }
+  #pop ul.linked li { margin: 0 0 8px; line-height: 1.35; }
+  #pop .f { margin: 6px 0 0; font-size: 12px; line-height: 1.35; }
+  #pop .f b { text-transform: uppercase; font-size: 10px; letter-spacing: .05em; }

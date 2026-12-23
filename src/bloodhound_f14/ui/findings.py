@@ -6,7 +6,7 @@ import pandas as pd
 import streamlit as st
 
 from bloodhound_f14.items import Finding, Item, Meeting
-from bloodhound_f14.timeline_svg import TERM_LABELS
+from bloodhound_f14.timeline_palette import TERM_LABELS
 
 # Identical fixed widths so the columns line up across all finding tables.
 FINDINGS_COLUMNS = {

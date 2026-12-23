@@ -11,10 +11,10 @@ from __future__ import annotations
 import json
 import urllib.error
 import urllib.request
-import uuid
 from urllib.parse import quote
 
 from bloodhound_f14.config import settings
+from bloodhound_f14.multipart import multipart_request
 from bloodhound_f14.store import original_path
 
 # Errors that mean "the API could not be used"; callers fall back to saving files only.
@@ -36,20 +36,7 @@ def original_url(name: str) -> str | None:
 def upload_to_api(files: list[tuple[str, bytes]], timeout: float = 900) -> dict:
     """POST (name, content) pairs to /documents as multipart form data; the API stores and
     processes them. Returns the API's JSON answer ({"processed": [...], "findings": [...]})."""
-    boundary = uuid.uuid4().hex
-    body = b""
-    for name, content in files:
-        head = (
-            f'--{boundary}\r\nContent-Disposition: form-data; name="files"; '
-            f'filename="{name}"\r\nContent-Type: text/html\r\n\r\n'
-        )
-        body += head.encode() + content + b"\r\n"
-    body += f"--{boundary}--\r\n".encode()
-    request = urllib.request.Request(
-        f"{api_url()}/documents",
-        data=body,
-        method="POST",
-        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
-    )
+    uploads = [(name, content, "text/html") for name, content in files]
+    request = multipart_request(f"{api_url()}/documents", "files", uploads)
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return json.loads(response.read())

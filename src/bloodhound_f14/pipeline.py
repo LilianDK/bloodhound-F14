@@ -4,7 +4,7 @@ For every document:
     1. keep the original in the document store            (store.py)
     2. extract the text                                    (extract.py, built-in or a service)
        -> output/confluence/<name>.txt
-    3. classify with Ollama: topics, meeting yes/no, results, S/C/S summary   (classify.py)
+    3. classify with the LLM: topics, meeting yes/no, results, S/C/S summary   (classify.py)
        -> output/confluence/<name>.json, data/items.json, data/meetings.json
     4. add it to the processed-documents list              (documents.py)
 Afterwards, once per batch:
@@ -15,15 +15,16 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 from bloodhound_f14 import paths
-from bloodhound_f14.classify import Classifier
-from bloodhound_f14.documents import record_processed
-from bloodhound_f14.extract import Extractor, get_extractor
+from bloodhound_f14.classify import Classification, Classifier
+from bloodhound_f14.documents import SCS_PARTS, record_processed
+from bloodhound_f14.extract import ExtractedText, Extractor, get_extractor
 from bloodhound_f14.items import (
     Finding,
+    Item,
     Meeting,
     all_topics,
     load_items,
@@ -34,7 +35,9 @@ from bloodhound_f14.items import (
 )
 from bloodhound_f14.store import safe_name, store_original
 
-SUPPORTED_SUFFIXES = (".html", ".htm")
+
+class UnsupportedFileType(ValueError):
+    """The document has a file type the pipeline cannot read."""
 
 
 @dataclass
@@ -48,15 +51,39 @@ class BatchOutcome:
 
 def save_input(name: str, content: bytes) -> Path:
     """Put a new document into input/confluence (and the store), ready to be processed.
-    Raises ValueError for unsafe names and unsupported file types."""
+    Raises ValueError for unsafe names and UnsupportedFileType for other file types."""
     name = safe_name(name)
-    if not name.lower().endswith(SUPPORTED_SUFFIXES):
-        raise ValueError(f"{name}: only {', '.join(SUPPORTED_SUFFIXES)} is supported")
+    if not name.lower().endswith(paths.HTML_SUFFIXES):
+        raise UnsupportedFileType(f"{name}: only {', '.join(paths.HTML_SUFFIXES)} is supported")
     paths.CONFLUENCE_DIR.mkdir(parents=True, exist_ok=True)
     page = paths.CONFLUENCE_DIR / name
     page.write_bytes(content)
     store_original(name, content)
     return page
+
+
+@dataclass
+class _Results:
+    """All stored results while a batch runs; written back once at the end."""
+
+    items: list[Item]
+    meetings: list[Meeting]
+
+    @classmethod
+    def load(cls) -> _Results:
+        return cls(load_items(), load_meetings())
+
+    def save(self) -> None:
+        save_items(self.items)
+        save_meetings(self.meetings)
+
+    def replace(self, source: str, title: str, c: Classification, fallback_date: date) -> None:
+        """Swap earlier results of the document `source` for the new ones."""
+        self.items = [i for i in self.items if i.source != source] + c.items
+        self.meetings = [m for m in self.meetings if m.source != source]
+        if c.is_meeting_documentation:
+            when = c.meeting_date or fallback_date
+            self.meetings.append(Meeting(source, title, when, tuple(c.topics)))
 
 
 def process_pages(
@@ -65,59 +92,63 @@ def process_pages(
     extractor: Extractor | None = None,
 ) -> BatchOutcome:
     """Run the pipeline for `pages` (files below input/confluence). Without a classifier the
-    text is only extracted (no Ollama). Results of a document processed before are replaced."""
+    text is only extracted (no LLM). Results of a document processed before are replaced."""
     extractor = extractor or get_extractor()
-    all_items = load_items(paths.ITEMS_FILE)
-    meetings = load_meetings(paths.MEETINGS_FILE)
-    src, out = paths.CONFLUENCE_DIR, paths.CONFLUENCE_OUTPUT_DIR
-    processed = []
+    results = _Results.load()
+    outcome = BatchOutcome(processed=[], output_dir=str(paths.CONFLUENCE_OUTPUT_DIR))
     for page in pages:
-        rel = page.relative_to(src)
         store_original(page.name, page.read_bytes())
         extracted = extractor(page)
-        target = (out / rel).with_suffix(".txt")
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(f"{extracted.title}\n\n{extracted.text}\n", encoding="utf-8")
-
-        doc_type, summary = "confluence", {}
-        if classifier is not None:
-            modified = datetime.fromtimestamp(page.stat().st_mtime).date()
-            c = classifier.classify(
-                extracted.text,
-                source=page.name,
-                fallback_date=modified,
-                known_topics=all_topics(all_items),
+        text_file = _write_text(page, extracted)
+        if classifier is None:
+            record_processed(page, "confluence")
+        else:
+            c = _classify_page(page, extracted, classifier, results)
+            _write_answer(text_file.with_suffix(".json"), extracted, c)
+            record_processed(
+                page,
+                "meeting" if c.is_meeting_documentation else "other",
+                topics=c.topics,
+                **{part: getattr(c, part) for part in SCS_PARTS},
             )
-            meta = {"name": extracted.name, "title": extracted.title, **c.to_json()}
-            target.with_suffix(".json").write_text(
-                json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8"
-            )
-            # Replace earlier results from the same document, then add the new ones.
-            all_items = [i for i in all_items if i.source != page.name] + c.items
-            meetings = [m for m in meetings if m.source != page.name]
-            if c.is_meeting_documentation:
-                when = c.meeting_date or modified
-                meetings.append(Meeting(page.name, extracted.title, when, tuple(c.topics)))
-            doc_type = "meeting" if c.is_meeting_documentation else "other"
-            summary = {
-                "topics": c.topics,
-                "situation": c.situation,
-                "complication": c.complication,
-                "solution": c.solution,
-            }
-        record_processed(page, doc_type, path=paths.PROCESSED_FILE, **summary)
-        processed.append(rel.as_posix())
+        outcome.processed.append(page.relative_to(paths.CONFLUENCE_DIR).as_posix())
 
-    outcome = BatchOutcome(processed=processed, output_dir=str(out))
     if classifier is not None:
-        save_items(all_items, paths.ITEMS_FILE)
-        save_meetings(meetings, paths.MEETINGS_FILE)
+        results.save()
         outcome.findings = analyze_all(classifier)
     return outcome
 
 
+def _write_text(page: Path, extracted: ExtractedText) -> Path:
+    """Write the extracted text to output/confluence, in the same subfolder as the input."""
+    target = paths.output_file(page, ".txt")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(f"{extracted.title}\n\n{extracted.text}\n", encoding="utf-8")
+    return target
+
+
+def _classify_page(
+    page: Path, extracted: ExtractedText, classifier: Classifier, results: _Results
+) -> Classification:
+    """Run the LLM steps for one page and put what it found into `results`."""
+    modified = datetime.fromtimestamp(page.stat().st_mtime).date()
+    c = classifier.classify(
+        extracted.text,
+        source=page.name,
+        fallback_date=modified,
+        known_topics=all_topics(results.items),
+    )
+    results.replace(page.name, extracted.title, c, modified)
+    return c
+
+
+def _write_answer(target: Path, extracted: ExtractedText, c: Classification) -> None:
+    meta = {"name": extracted.name, "title": extracted.title, **c.to_json()}
+    target.write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
 def analyze_all(classifier: Classifier) -> list[Finding]:
     """Look for conflicts, repeats and relations across all stored results; save them."""
-    findings = classifier.analyze(load_items(paths.ITEMS_FILE), load_meetings(paths.MEETINGS_FILE))
-    save_findings(findings, paths.FINDINGS_FILE)
+    findings = classifier.analyze(load_items(), load_meetings())
+    save_findings(findings)
     return findings

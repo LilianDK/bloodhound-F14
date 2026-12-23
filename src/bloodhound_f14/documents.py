@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
-import json
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
 
-from bloodhound_f14.paths import PROCESSED_FILE
+from bloodhound_f14 import paths
+from bloodhound_f14.jsonstore import load_records, save_records
+
+SCS_PARTS = ("situation", "complication", "solution")  # the summary of a document
+_LIST_FIELDS = ("topics", *SCS_PARTS)
 
 
 @dataclass(frozen=True)
@@ -24,43 +28,35 @@ class ProcessedDocument:
     solution: tuple[str, ...] = ()
 
     def to_dict(self) -> dict:
-        d = asdict(self)
-        d["date"] = self.date.isoformat(timespec="seconds")
-        for key in ("topics", "situation", "complication", "solution"):
-            d[key] = list(d[key])
-        return d
+        lists = {key: list(getattr(self, key)) for key in _LIST_FIELDS}
+        return {**asdict(self), "date": self.date.isoformat(timespec="seconds"), **lists}
 
     @classmethod
     def from_dict(cls, d: dict) -> ProcessedDocument:
-        return cls(
-            name=d["name"],
-            date=datetime.fromisoformat(d["date"]),
-            type=d["type"],
-            topics=tuple(d.get("topics", ())),
-            situation=tuple(d.get("situation", ())),
-            complication=tuple(d.get("complication", ())),
-            solution=tuple(d.get("solution", ())),
-        )
+        lists = {key: tuple(d.get(key, ())) for key in _LIST_FIELDS}
+        return cls(d["name"], datetime.fromisoformat(d["date"]), d["type"], **lists)
 
 
-def load_processed(path: Path = PROCESSED_FILE) -> list[ProcessedDocument]:
+def load_processed(path: Path | None = None) -> list[ProcessedDocument]:
     """All processed documents, newest first."""
-    if not path.is_file():
-        return []
-    items = json.loads(path.read_text(encoding="utf-8"))
-    docs = [ProcessedDocument.from_dict(i) for i in items]
+    docs = load_records(path or paths.PROCESSED_FILE, ProcessedDocument.from_dict)
     return sorted(docs, key=lambda d: d.date, reverse=True)
+
+
+def save_processed(docs: Iterable[ProcessedDocument], path: Path | None = None) -> None:
+    """Write the whole list to data/processed.json."""
+    save_records(docs, path or paths.PROCESSED_FILE)
 
 
 def record_processed(
     document: Path | str,
     doc_type: str | None = None,
     date: datetime | None = None,
-    path: Path = PROCESSED_FILE,
-    topics: list[str] | tuple[str, ...] = (),
-    situation: list[str] | tuple[str, ...] = (),
-    complication: list[str] | tuple[str, ...] = (),
-    solution: list[str] | tuple[str, ...] = (),
+    path: Path | None = None,
+    topics: Iterable[str] = (),
+    situation: Iterable[str] = (),
+    complication: Iterable[str] = (),
+    solution: Iterable[str] = (),
 ) -> ProcessedDocument:
     """Add a document to the registry, replacing an earlier entry with the same name.
     Type defaults to the file extension (e.g. "pdf")."""
@@ -74,10 +70,6 @@ def record_processed(
         complication=tuple(complication),
         solution=tuple(solution),
     )
-    existing = [d for d in load_processed(path) if d.name != doc.name]
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps([d.to_dict() for d in [*existing, doc]], indent=2, ensure_ascii=False),
-        encoding="utf-8",
-    )
+    others = [d for d in load_processed(path) if d.name != doc.name]
+    save_processed([*others, doc], path)
     return doc

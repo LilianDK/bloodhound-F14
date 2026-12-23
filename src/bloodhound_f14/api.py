@@ -21,7 +21,13 @@ from bloodhound_f14.config import settings
 from bloodhound_f14.extract import extract_text
 from bloodhound_f14.items import Finding, load_findings
 from bloodhound_f14.llm import llm_status
-from bloodhound_f14.pipeline import BatchOutcome, analyze_all, process_pages, save_input
+from bloodhound_f14.pipeline import (
+    BatchOutcome,
+    UnsupportedFileType,
+    analyze_all,
+    process_pages,
+    save_input,
+)
 from bloodhound_f14.store import delete_document, media_type, original_path
 
 app = FastAPI(title="bloodhound-f14", version=__version__)
@@ -118,7 +124,7 @@ class LLMResult(BaseModel):
 
 @lru_cache
 def get_classifier() -> Classifier:
-    """Ollama classifier; override in tests via app.dependency_overrides."""
+    """The LLM classifier; override in tests via app.dependency_overrides."""
     return Classifier()
 
 
@@ -149,7 +155,7 @@ async def extract_upload(file: UploadFile) -> ExtractionResult:
 
     This is also the contract an external extractor service has to follow, see
     docs/extractor-service.md."""
-    if not (file.filename or "").lower().endswith((".html", ".htm")):
+    if not (file.filename or "").lower().endswith(paths.HTML_SUFFIXES):
         raise HTTPException(status_code=415, detail="Only .html/.htm files are supported")
     html = (await file.read()).decode("utf-8", errors="replace")
     return ExtractionResult(**extract_text(html, file.filename or "").__dict__)
@@ -187,7 +193,7 @@ def analyze(classifier: Classifier = Depends(get_classifier)) -> list[FindingRes
 @app.get("/findings", response_model=list[FindingResult])
 def findings() -> list[FindingResult]:
     """Findings (conflicts, repeats, relations) from the last analysis."""
-    return [FindingResult.of(f) for f in load_findings(paths.FINDINGS_FILE)]
+    return [FindingResult.of(f) for f in load_findings()]
 
 
 # ---- document store --------------------------------------------------------------------------
@@ -201,9 +207,10 @@ async def upload_documents(
     for file in files:
         try:
             pages.append(save_input(file.filename or "", await file.read()))
+        except UnsupportedFileType as exc:
+            raise HTTPException(status_code=415, detail=str(exc)) from exc
         except ValueError as exc:
-            status = 415 if "supported" in str(exc) else 400
-            raise HTTPException(status_code=status, detail=str(exc)) from exc
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
     return BatchResult.of(process_pages(pages, classifier if classify else None))
 
 
