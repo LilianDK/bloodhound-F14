@@ -72,14 +72,21 @@ def _body(text: str) -> str:
     return re.sub(r"<h2>[^<]*</h2>(?=<h2>|$)", "", html)
 
 
-def protocol_html(title: str, when: date, participants: str, text: str) -> str:
-    """The protocol as a Confluence-like HTML page (content in #main-content)."""
-    people = f"<p>Participants: {escape(participants)}</p>" if participants.strip() else ""
+def page_html(title: str, body: str, extra_css: str = "") -> str:
+    """A Confluence-like HTML page with `body` (HTML) as its content in #main-content."""
     return (
         f"<!DOCTYPE html><html><head><meta charset='utf-8'><title>{escape(title)}</title>"
         "<style>body{font-family:Arial,sans-serif;max-width:760px;margin:32px auto;"
         "color:#172B4D;line-height:1.5}h1{font-size:26px}h2{font-size:18px;margin-top:24px}"
-        "</style></head><body><div id='main-content'>"
+        f"{extra_css}</style></head><body><div id='main-content'>{body}</div></body></html>"
+    )
+
+
+def protocol_html(title: str, when: date, participants: str, text: str) -> str:
+    """The protocol as an HTML page, ready to be stored and processed."""
+    people = f"<p>Participants: {escape(participants)}</p>" if participants.strip() else ""
+    return page_html(
+        title,
         f"<h1>{escape(title)} - {when:%Y-%m-%d}</h1>"
-        f"<p>Meeting date: {when:%Y-%m-%d}</p>{people}{_body(text)}</div></body></html>"
+        f"<p>Meeting date: {when:%Y-%m-%d}</p>{people}{_body(text)}",
     )

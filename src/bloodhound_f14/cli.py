@@ -32,11 +32,7 @@ def run_ui() -> None:
 
     defaults = [
         "--client.toolbarMode=minimal",  # no "Deploy" button
-        "--theme.base=dark",
-        f"--theme.primaryColor={theme.CYAN}",
-        f"--theme.backgroundColor={theme.NAVY}",
-        f"--theme.secondaryBackgroundColor={theme.NAVY_LIGHT}",
-        f"--theme.textColor={theme.WHITE}",
+        *(f"--{option}={value}" for option, value in theme.STREAMLIT["dark"].items()),
         "--browser.gatherUsageStats=false",
     ]
     ui = str(Path(__file__).with_name("ui") / "app.py")

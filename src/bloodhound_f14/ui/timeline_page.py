@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import streamlit as st
 
-from bloodhound_f14 import paths
 from bloodhound_f14.items import all_topics, load_findings, load_items, load_meetings, topic_lineage
-from bloodhound_f14.timeline_svg import TERM_LABELS, topics_timeline_html
+from bloodhound_f14.timeline_palette import TERM_LABELS
+from bloodhound_f14.timeline_svg import topics_timeline_html
 from bloodhound_f14.ui.api_client import original_url
 from bloodhound_f14.ui.findings import show_findings
 from bloodhound_f14.ui.layout import is_dark
@@ -15,9 +15,9 @@ from bloodhound_f14.ui.layout import is_dark
 def timeline_page() -> None:
     """The "Timeline" view: configuration, topic lanes, findings below."""
     st.header("Timeline configuration")
-    meetings = load_meetings(paths.MEETINGS_FILE)
-    all_items = load_items(paths.ITEMS_FILE)
-    findings = load_findings(paths.FINDINGS_FILE)
+    meetings = load_meetings()
+    all_items = load_items()
+    findings = load_findings()
     if not meetings:
         st.info("No meetings to show.")
         return

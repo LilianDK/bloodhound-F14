@@ -27,66 +27,71 @@
              y: spineY - r, w: 2 * r, h: 2 * r };
   }
 
+  const DASHES = { inconsistency: "7,5", duplicate: "2,4", relation: "10,3,2,3" };
+
+  function svgElement(tag, attributes, text) {
+    const element = document.createElementNS(NS, tag);
+    for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+    if (text !== undefined) element.textContent = text;
+    return element;
+  }
+
+  // Bezier curve between two boxes: its path and the position of the label at its middle.
+  function curve(a, b) {
+    const y1 = a.y + a.h / 2, y2 = b.y + b.h / 2;
+    let x1, x2, c1x, c2x, c1y = y1, c2y = y2;
+    if (Math.abs(a.x - b.x) < 1) {
+      // same column (same meeting): bulge out to the right of the boxes
+      x1 = a.x + a.w; x2 = b.x + b.w; c1x = x1 + 70; c2x = x2 + 70;
+    } else {
+      const forward = a.x < b.x;
+      x1 = forward ? a.x + a.w : a.x;
+      x2 = forward ? b.x : b.x + b.w;
+      const dx = Math.max(40, Math.abs(x2 - x1) * 0.35) * (forward ? 1 : -1);
+      const lift = Math.abs(y1 - y2) < 30 ? 50 : 0;
+      c1x = x1 + dx; c2x = x2 - dx; c1y = y1 - lift; c2y = y2 - lift;
+    }
+    return {
+      d: `M${x1},${y1} C${c1x},${c1y} ${c2x},${c2y} ${x2},${y2}`,
+      labelX: (x1 + 3 * c1x + 3 * c2x + x2) / 8,
+      labelY: (y1 + 3 * c1y + 3 * c2y + y2) / 8 - 4,
+    };
+  }
+
+  function drawFinding(layer, index, a, b) {
+    const f = data.findings[index];
+    const color = data.colors[f.kind];
+    const { d, labelX, labelY } = curve(a, b);
+    const title = svgElement("title", {}, f.explanation + " (click for details)");
+    const line = svgElement("path", {
+      d, fill: "none", stroke: color, "stroke-width": "2.5",
+      "stroke-dasharray": DASHES[f.kind], "marker-end": `url(#arrow-${f.kind})`,
+    });
+    line.appendChild(title);
+    // wide invisible twin of the curve, so it is easy to hover and click
+    const hit = svgElement("path", {
+      d, fill: "none", stroke: "transparent", "stroke-width": "14", class: "edge",
+      "data-f": index,
+    });
+    hit.appendChild(title.cloneNode(true));
+    const label = svgElement("text", {
+      x: labelX, y: labelY, "text-anchor": "middle", "font-size": "11", "font-weight": "bold",
+      fill: color, "paint-order": "stroke", stroke: data.halo, "stroke-width": "4",
+      class: "edge", "data-f": index,
+    }, data.labels[f.kind] + " ⓘ");
+    layer.append(line, hit, label);
+  }
+
   function drawFindings() {
     const layer = document.getElementById("findings");
     layer.innerHTML = "";
-    for (const [fi, f] of data.findings.entries()) {
+    data.findings.forEach((f, index) => {
       for (let n = 0; n + 1 < f.ids.length; n++) {
         const a = anchor(f.ids[n]), b = anchor(f.ids[n + 1]);
-        if (!a || !b || (a.key === b.key && a.w === 2 * data.summaryR)) continue;
-        const y1 = a.y + a.h / 2, y2 = b.y + b.h / 2;
-        let x1, x2, c1x, c2x, c1y = y1, c2y = y2;
-        if (Math.abs(a.x - b.x) < 1) {
-          // same column (same meeting): bulge out to the right of the boxes
-          x1 = a.x + a.w; x2 = b.x + b.w; c1x = x1 + 70; c2x = x2 + 70;
-        } else {
-          const forward = a.x < b.x;
-          x1 = forward ? a.x + a.w : a.x;
-          x2 = forward ? b.x : b.x + b.w;
-          const dx = Math.max(40, Math.abs(x2 - x1) * 0.35) * (forward ? 1 : -1);
-          const lift = Math.abs(y1 - y2) < 30 ? 50 : 0;
-          c1x = x1 + dx; c2x = x2 - dx; c1y = y1 - lift; c2y = y2 - lift;
-        }
-        const color = data.colors[f.kind];
-        const path = document.createElementNS(NS, "path");
-        path.setAttribute("d", `M${x1},${y1} C${c1x},${c1y} ${c2x},${c2y} ${x2},${y2}`);
-        path.setAttribute("fill", "none");
-        path.setAttribute("stroke", color);
-        path.setAttribute("stroke-width", "2.5");
-        const dash = { inconsistency: "7,5", duplicate: "2,4", relation: "10,3,2,3" }[f.kind];
-        path.setAttribute("stroke-dasharray", dash);
-        path.setAttribute("marker-end", `url(#arrow-${f.kind})`);
-        const title = document.createElementNS(NS, "title");
-        title.textContent = f.explanation + " (click for details)";
-        path.appendChild(title);
-        layer.appendChild(path);
-        // wide invisible twin of the curve, so it is easy to hover and click
-        const hit = document.createElementNS(NS, "path");
-        hit.setAttribute("d", path.getAttribute("d"));
-        hit.setAttribute("fill", "none");
-        hit.setAttribute("stroke", "transparent");
-        hit.setAttribute("stroke-width", "14");
-        hit.setAttribute("class", "edge");
-        hit.dataset.f = fi;
-        hit.appendChild(title.cloneNode(true));
-        layer.appendChild(hit);
-        const mx = (x1 + 3 * c1x + 3 * c2x + x2) / 8, my = (y1 + 3 * c1y + 3 * c2y + y2) / 8 - 4;
-        const label = document.createElementNS(NS, "text");
-        label.setAttribute("x", mx);
-        label.setAttribute("y", my);
-        label.setAttribute("text-anchor", "middle");
-        label.setAttribute("font-size", "11");
-        label.setAttribute("font-weight", "bold");
-        label.setAttribute("fill", color);
-        label.setAttribute("paint-order", "stroke");
-        label.setAttribute("stroke", data.halo);
-        label.setAttribute("stroke-width", "4");
-        label.textContent = data.labels[f.kind] + " ⓘ";
-        label.setAttribute("class", "edge");
-        label.dataset.f = fi;
-        layer.appendChild(label);
+        const sameSummary = a && b && a.key === b.key && a.w === 2 * data.summaryR;
+        if (a && b && !sameSummary) drawFinding(layer, index, a, b);
       }
-    }
+    });
   }
 
   // The time axis is one path. Every few seconds a wave runs along it (a short ripple).
@@ -142,66 +147,66 @@
     drawFindings();
   }
 
-  // Popup with the source record of a result.
   const pop = document.getElementById("pop");
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const heading = (label, color, topic) =>
+    `<span class="term" style="color:${color}">${esc(label).toUpperCase()}</span>`
+    + `<span class="topic">${esc(topic)}</span>`;
+
+  // Show the popup at a position on the page, moved left if it would leave the page.
+  function openPopup(content, left, top) {
+    pop.innerHTML = `<button class="close" aria-label="Close">×</button>` + content;
+    pop.style.display = "block";
+    const maxLeft = document.documentElement.scrollWidth - pop.offsetWidth - 10;
+    pop.style.left = Math.max(10, Math.min(left, maxLeft)) + "px";
+    pop.style.top = Math.max(40, top) + "px";
+  }
+  function closePopup() {
+    pop.style.display = "none";
+  }
+
+  // Popup with the source record of a result.
   function showSource(id, box) {
     const d = data.details[id];
     if (!d) return;
+    const source = d.url ? `<a href="${esc(d.url)}" target="_blank">${esc(d.source)} ↗</a>`
+                         : esc(d.source);
+    const quote = d.quote ? `<blockquote>“${esc(d.quote)}”</blockquote>`
+                          : `<div class="meta"><i>No source passage recorded.</i></div>`;
     const findings = d.findings.map((f) =>
       `<p class="f"><b style="color:${data.colors[f.kind]}">${esc(data.labels[f.kind])}</b> `
       + `(${esc(f.topic)}): ${esc(f.text)}</p>`).join("");
-    pop.innerHTML =
-      `<button class="close" aria-label="Close">×</button>`
-      + `<span class="term" style="color:${d.color}">${esc(d.term).toUpperCase()}</span>`
-      + `<span class="topic">${esc(d.topic)}</span>`
+    const r = box.getBoundingClientRect();
+    openPopup(
+      heading(d.term, d.color, d.topic)
       + `<div class="text">${esc(d.text)}</div>`
       + `<div class="meta">Meeting: <b>${esc(d.meeting)}</b>, ${esc(d.date)}<br>`
-      + `Document: ${d.url ? `<a href="${esc(d.url)}" target="_blank">${esc(d.source)} ↗</a>`
-                         : esc(d.source)}</div>`
-      + (d.quote ? `<blockquote>“${esc(d.quote)}”</blockquote>`
-                 : `<div class="meta"><i>No source passage recorded.</i></div>`)
-      + findings;
-    pop.style.display = "block";
-    const r = box.getBoundingClientRect();
-    const left = Math.min(r.right + 10 + window.scrollX,
-                          document.documentElement.scrollWidth - pop.offsetWidth - 10);
-    pop.style.left = Math.max(10, left) + "px";
-    pop.style.top = Math.max(40, r.top + window.scrollY) + "px";
+      + `Document: ${source}</div>` + quote + findings,
+      r.right + 10 + window.scrollX, r.top + window.scrollY);
   }
+
   // Popup for a curve: what the LLM found and why, with the results it connects.
-  function showFinding(fi, event) {
-    const f = data.findings[fi];
-    const rows = f.ids.map((id) => {
-      const d = data.details[id];
-      if (!d) return "";
-      return `<li><span class="term" style="color:${d.color}">${esc(d.term).toUpperCase()}</span>`
-        + `<span class="topic">${esc(d.topic)}</span><br>${esc(d.text)}`
-        + `<div class="meta">${esc(d.meeting)}, ${esc(d.date)}</div></li>`;
-    }).join("");
-    pop.innerHTML =
-      `<button class="close" aria-label="Close">×</button>`
-      + `<span class="term" style="color:${data.colors[f.kind]}">`
-      + `${esc(data.labels[f.kind]).toUpperCase()}</span>`
-      + `<span class="topic">${esc(f.topic)}</span>`
+  function showFinding(index, event) {
+    const f = data.findings[index];
+    const rows = f.ids.map((id) => data.details[id]).filter(Boolean).map((d) =>
+      `<li>${heading(d.term, d.color, d.topic)}<br>${esc(d.text)}`
+      + `<div class="meta">${esc(d.meeting)}, ${esc(d.date)}</div></li>`).join("");
+    openPopup(
+      heading(data.labels[f.kind], data.colors[f.kind], f.topic)
       + `<div class="why">Explanation by the LLM</div>`
       + `<div class="text">${esc(f.explanation || "No explanation given.")}</div>`
-      + `<ul class="linked">${rows}</ul>`;
-    pop.style.display = "block";
-    const left = Math.min(event.pageX + 12,
-                          document.documentElement.scrollWidth - pop.offsetWidth - 10);
-    pop.style.left = Math.max(10, left) + "px";
-    pop.style.top = Math.max(40, event.pageY - 20) + "px";
+      + `<ul class="linked">${rows}</ul>`,
+      event.pageX + 12, event.pageY - 20);
   }
 
   pop.addEventListener("click", (e) => {
-    if (e.target.closest(".close")) pop.style.display = "none";
+    if (e.target.closest(".close")) closePopup();
     e.stopPropagation();
   });
-  document.addEventListener("click", () => { pop.style.display = "none"; });
+  document.addEventListener("click", closePopup);
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") pop.style.display = "none";
+    if (e.key === "Escape") closePopup();
   });
 
   svg.addEventListener("click", (event) => {
@@ -217,7 +222,7 @@
       showSource(item.dataset.id, item);
       return;
     }
-    pop.style.display = "none";
+    closePopup();
     const toggle = event.target.closest(".toggle");
     if (!toggle) return;
     const key = toggle.dataset.key;

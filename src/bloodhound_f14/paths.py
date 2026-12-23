@@ -24,6 +24,8 @@ STORE_DIR = DATA_DIR / "store"  # document store: the original files, one per do
 # Terms with one file <term>.md each in definitions/.
 DEFINITION_TERMS = ("decision", "assumption", "risk", "requirement", "action_item", "issue")
 
+HTML_SUFFIXES = (".html", ".htm")  # file types the pipeline can process
+
 
 def _list_files(directory: Path) -> list[Path]:
     if not directory.is_dir():
@@ -46,7 +48,12 @@ def list_confluence_pages(directory: Path = CONFLUENCE_DIR) -> list[Path]:
     """All Confluence HTML exports in input/confluence (recursive), sorted."""
     if not directory.is_dir():
         return []
-    return sorted(p for p in directory.rglob("*") if p.suffix.lower() in {".html", ".htm"})
+    return sorted(p for p in directory.rglob("*") if p.suffix.lower() in HTML_SUFFIXES)
+
+
+def output_file(page: Path, suffix: str) -> Path:
+    """Where the output for a page below input/confluence goes, e.g. its text (".txt")."""
+    return (CONFLUENCE_OUTPUT_DIR / page.relative_to(CONFLUENCE_DIR)).with_suffix(suffix)
 
 
 def list_definitions(directory: Path = DEFINITIONS_DIR) -> list[Path]:

@@ -90,7 +90,7 @@ def upload_section() -> None:
     with st.expander("⬆️ Upload documents", expanded=False):
         files = st.file_uploader(
             "Confluence HTML exports",
-            type=["html", "htm"],
+            type=[suffix.lstrip(".") for suffix in paths.HTML_SUFFIXES],
             accept_multiple_files=True,
             key=f"uploads-{st.session_state.get('upload_round', 0)}",  # new key = empty widget
         )
@@ -143,7 +143,7 @@ def documents_page() -> None:
     if flash := st.session_state.pop("flash", None):
         st.success(flash)
     upload_section()
-    docs = load_processed(paths.PROCESSED_FILE)
+    docs = load_processed()
     if not docs:
         st.info("No documents processed yet.")
         return
