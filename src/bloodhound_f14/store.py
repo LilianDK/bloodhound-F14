@@ -18,6 +18,7 @@ from bloodhound_f14.items import (
     save_meetings,
 )
 from bloodhound_f14.jsonstore import DATA_LOCK
+from bloodhound_f14.projects import NO_PROJECT, assign_documents
 from bloodhound_f14.transfers import drop_transfers
 
 MEDIA_TYPES = {".html": "text/html", ".htm": "text/html", ".txt": "text/plain"}
@@ -68,7 +69,7 @@ class Deletion:
 
 def delete_document(name: str) -> Deletion:
     """Remove a document everywhere: original, input file, extracted text, processed list,
-    its meeting, its results and findings that no longer connect two results."""
+    its meeting, its results, its place in a project and findings that no longer connect two results."""
     name = safe_name(name)
     with DATA_LOCK:
         return _delete_document(name)
@@ -91,6 +92,7 @@ def _delete_document(name: str) -> Deletion:
     if kept_findings != findings:
         save_findings(kept_findings)
     drop_transfers(name)
+    assign_documents([name], NO_PROJECT)
     return Deletion(
         document=name,
         original=original,

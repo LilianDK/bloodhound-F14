@@ -9,26 +9,29 @@ For every document:
     4. add it to the processed-documents list              (documents.py)
 Results are saved after every document. A document that is deleted or replaced while it is being
 processed is left out, so an analysis never brings back what was removed in the meantime.
-Afterwards, once per batch:
-    5. analyze all results again: conflicts, repeats, relations   -> data/findings.json
+Afterwards, once per batch and project:
+    5. analyze its results again: conflicts, repeats, relations   -> data/findings.json
+Results of different projects are never compared (projects.py).
 """
 
 from __future__ import annotations
 
 import json
 import threading
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 
 from bloodhound_f14 import paths
 from bloodhound_f14.classify import Classification, Classifier
-from bloodhound_f14.documents import SCS_PARTS, record_processed
+from bloodhound_f14.documents import SCS_PARTS, load_processed, record_processed
 from bloodhound_f14.extract import ExtractedText, Extractor, get_extractor
 from bloodhound_f14.items import (
     Finding,
     Meeting,
     all_topics,
+    load_findings,
     load_items,
     load_meetings,
     save_findings,
@@ -36,7 +39,15 @@ from bloodhound_f14.items import (
     save_meetings,
 )
 from bloodhound_f14.jsonstore import DATA_LOCK
-from bloodhound_f14.store import safe_name, store_original, without_items
+from bloodhound_f14.projects import (
+    NO_PROJECT,
+    NO_PROJECT_NAME,
+    assign_documents,
+    document_projects,
+    project_of,
+    separate_findings,
+)
+from bloodhound_f14.store import original_path, safe_name, store_original
 from bloodhound_f14.transfers import drop_transfers
 
 _ANALYSIS_LOCK = threading.Lock()  # one analysis at a time; the last one sees all results
@@ -44,6 +55,10 @@ _ANALYSIS_LOCK = threading.Lock()  # one analysis at a time; the last one sees a
 
 class UnsupportedFileType(ValueError):
     """The document has a file type the pipeline cannot read."""
+
+
+class DocumentExists(ValueError):
+    """A document with this name already belongs to another project."""
 
 
 @dataclass
@@ -55,15 +70,34 @@ class BatchOutcome:
     findings: list[Finding] = field(default_factory=list)
 
 
-def save_input(name: str, content: bytes) -> Path:
-    """Put a new document into input/confluence (and the store), ready to be processed.
-    Raises ValueError for unsafe names and UnsupportedFileType for other file types."""
+def check_input(name: str, project_id: str | None = None) -> str:
+    """The safe name of a new document. Raises ValueError for unsafe names, UnsupportedFileType
+    for other file types and DocumentExists if it would replace one of another project."""
     name = safe_name(name)
     if not name.lower().endswith(paths.HTML_SUFFIXES):
         raise UnsupportedFileType(f"{name}: only {', '.join(paths.HTML_SUFFIXES)} is supported")
+    if project_id is not None:
+        owner = project_of(name)
+        known = (
+            owner or original_path(name) is not None or name in {d.name for d in load_processed()}
+        )
+        if known and (owner.id if owner else NO_PROJECT) != project_id:
+            place = owner.name if owner else NO_PROJECT_NAME
+            raise DocumentExists(
+                f"{name} already exists in {place}. Move it to the project or rename the file."
+            )
+    return name
+
+
+def save_input(name: str, content: bytes, project_id: str | None = None) -> Path:
+    """Put a new document into input/confluence (and the store), ready to be processed.
+    `project_id` None: a known document stays in its project. Raises like `check_input`."""
     paths.CONFLUENCE_DIR.mkdir(parents=True, exist_ok=True)
-    page = paths.CONFLUENCE_DIR / name
     with DATA_LOCK:
+        name = check_input(name, project_id)
+        if project_id is not None:
+            assign_documents([name], project_id)
+        page = paths.CONFLUENCE_DIR / name
         page.write_bytes(content)
         store_original(name, content)
     return page
@@ -101,7 +135,9 @@ def process_pages(
         if _process_page(page, classifier, extractor):
             outcome.processed.append(page.relative_to(paths.CONFLUENCE_DIR).as_posix())
     if classifier is not None:
-        outcome.findings = analyze_all(classifier)
+        owner = document_projects()
+        touched = {owner.get(Path(name).name, NO_PROJECT) for name in outcome.processed}
+        outcome.findings = analyze_all(classifier, touched)
     return outcome
 
 
@@ -123,7 +159,7 @@ def _process_page(page: Path, classifier: Classifier | None, extractor: Extracto
             extracted.text,
             source=page.name,
             fallback_date=modified,
-            known_topics=all_topics(load_items()),
+            known_topics=_topics_of_project(page.name),
         )
 
     with DATA_LOCK:
@@ -157,14 +193,34 @@ def _write_answer(target: Path, extracted: ExtractedText, c: Classification) -> 
     target.write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
-def analyze_all(classifier: Classifier) -> list[Finding]:
-    """Look for conflicts, repeats and relations across all stored results; save them."""
+def _topics_of_project(document: str) -> list[str]:
+    """Topics already used in the project of a document."""
+    with DATA_LOCK:
+        owner, items = document_projects(), load_items()
+    project_id = owner.get(document, NO_PROJECT)
+    return all_topics([i for i in items if owner.get(i.source, NO_PROJECT) == project_id])
+
+
+def analyze_all(
+    classifier: Classifier, project_ids: Collection[str] | None = None
+) -> list[Finding]:
+    """Look for conflicts, repeats and relations within each project; save and return them.
+    With `project_ids` only these projects are analyzed, the findings of the others stay."""
     with _ANALYSIS_LOCK:
         with DATA_LOCK:
-            items, meetings = load_items(), load_meetings()
-        findings = classifier.analyze(items, meetings)
-        with DATA_LOCK:  # results may have been deleted while the LLM was working
-            removed = {i.id for i in items} - {i.id for i in load_items()}
-            findings = without_items(findings, removed)
-            save_findings(findings)
-    return findings
+            items, meetings, owner = load_items(), load_meetings(), document_projects()
+        present = {owner.get(i.source, NO_PROJECT) for i in items}
+        chosen = present if project_ids is None else present & set(project_ids)
+        analyzed: set[str] = set()
+        found: list[Finding] = []
+        for project_id in sorted(chosen):
+            mine = [i for i in items if owner.get(i.source, NO_PROJECT) == project_id]
+            analyzed |= {i.id for i in mine}
+            found += classifier.analyze(
+                mine, [m for m in meetings if owner.get(m.source, NO_PROJECT) == project_id]
+            )
+        with DATA_LOCK:  # results may have been deleted or moved while the LLM was working
+            others = [f for f in load_findings() if not analyzed & set(f.item_ids)]
+            found = separate_findings(found)
+            save_findings(separate_findings(others) + found)
+    return found

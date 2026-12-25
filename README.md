@@ -18,6 +18,8 @@ every topic on one time axis with the conflicts highlighted.
   checked against the timeline.
 - **Documents** – everything processed, with AI topics and a Situation / Complication /
   Solution summary; upload, open the original, delete.
+- **Projects** – every project has its own documents, timeline and findings; choose it in the
+  sidebar, assign documents and link it to a docsi project.
 - **Send to docsi** – choose results of a meeting and send them to the inbox of a docsi project
   (optional, see below).
 - Everything runs locally; the intro text names the LLM in use.
@@ -142,10 +144,11 @@ The service receives `POST` with the file as multipart field `file` and answers
 
 ### Sending results to docsi
 
-With `DOCSI_URL` and `DOCSI_API_KEY` set, the view **Send to docsi** offers the results of a
-meeting for a docsi project. Decisions and requirements are preselected, action items stay in
+With `DOCSI_URL` and `DOCSI_API_KEY` set, link each project to a docsi project in the view
+**Projects**. **Send to docsi** then offers the results of a meeting for exactly that docsi project.
+For documents without a project you choose the docsi project when sending. Decisions and requirements are preselected, action items stay in
 bloodhound. Nothing is sent automatically. Results that did not arrive are kept as "not
-transferred yet" and can be sent again. docsi has to provide the inbox described in
+transferred yet" and can be sent again. The interface is described in
 [docs/docsi.md](docs/docsi.md).
 
 ## How it works
@@ -171,11 +174,14 @@ prompts via placeholders (see below). Architecture, modules and data files:
 | POST | `/classify` | classify a text (topics, meeting yes/no, results, S/C/S) |
 | GET | `/confluence` | files waiting in `input/confluence` |
 | POST | `/confluence/process` | process all of them (`?classify=false`: extract only) |
-| POST | `/documents` | upload files (`files`), store and process them |
+| POST | `/documents` | upload files (`files`), store and process them (optional: `?project=<id>`) |
 | GET | `/documents/{name}/original` | the stored original |
 | DELETE | `/documents/{name}` | delete a document with its results and findings |
 | POST | `/analyze` | re-run the analysis over all results |
 | GET | `/findings` | conflicts, repeats and relations from the last analysis |
+| GET, POST | `/projects` | list or create projects |
+| PUT, DELETE | `/projects/{id}` | rename or link to docsi, delete (documents stay) |
+| POST | `/projects/assign` | move documents to a project |
 | GET | `/docsi` | docsi connected? projects the key may write to |
 | POST | `/docsi/send` | send chosen results of a meeting to a docsi project |
 

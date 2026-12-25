@@ -214,7 +214,7 @@ def test_upload_to_api_builds_multipart(monkeypatch):
 
     monkeypatch.setattr(api_client.urllib.request, "urlopen", fake_urlopen)
     assert api_client.upload_to_api([("x.html", b"<p>hi</p>")])["processed"] == ["x.html"]
-    assert sent["url"].endswith("/documents")
+    assert sent["url"].endswith("/documents?project=")
     assert b'filename="x.html"' in sent["body"] and b"<p>hi</p>" in sent["body"]
     assert sent["type"].startswith("multipart/form-data; boundary=")
 
@@ -280,7 +280,7 @@ def test_docsi_not_configured(data, monkeypatch):
 
 
 def test_docsi_choose_send_and_retry(data, monkeypatch):
-    from bloodhound_f14.transfers import Project, Transfer, record_transfers
+    from bloodhound_f14.transfers import DocsiProject, Transfer, record_transfers
 
     _seed(data, with_conflict=True)
     calls = []
@@ -288,7 +288,7 @@ def test_docsi_choose_send_and_retry(data, monkeypatch):
     def send(source, project_id, item_ids):
         ok = bool(calls)  # the first attempt fails
         calls.append((source, project_id, item_ids))
-        shop = Project("p1", "Shop")
+        shop = DocsiProject("p1", "Shop")
         now = datetime(2026, 12, 1)
         record_transfers(Transfer(i, source, shop, ok, now, "docsi is down") for i in item_ids)
         return {"sent": ok, "count": len(item_ids), "error": "" if ok else "docsi is down"}
@@ -312,3 +312,98 @@ def test_docsi_choose_send_and_retry(data, monkeypatch):
     assert at.success[0].value == "Sent 1 result(s) to Shop."
     assert not any(b.label == "Retry" for b in at.button)
     assert any("✓ Sent 2026-12-01" in c.value for c in at.caption)
+
+
+def _in_project(name, *documents, docsi=None):
+    from bloodhound_f14.projects import assign_documents, create_project
+    from bloodhound_f14.transfers import DocsiProject, save_docsi_projects
+
+    if docsi:
+        save_docsi_projects([DocsiProject(docsi, docsi)])
+    project = create_project(name, docsi or "")
+    assign_documents(documents, project.id)
+    return project.id
+
+
+def test_project_choice_filters_every_view(data):
+    _seed(data, with_conflict=True)
+    for name in ("a.html", "b.html", "c.html"):
+        record_processed(name, "meeting", datetime(2026, 11, 1))
+    shop = _in_project("Shop", "a.html", "b.html")
+    at = AppTest.from_file(UI).run()
+    select = at.sidebar.selectbox(key="project")
+    assert select.options == ["Shop", "No project"]  # c.html has none and stays reachable
+    assert at.button_group(key=f"topics-{shop}").options == ["🚨 Database"]
+    assert "1 inconsistencies found" in at.error[0].value
+    select.set_value("").run()
+    assert at.button_group(key="topics").options == ["Ops"]
+    assert not at.error
+    at.sidebar.radio[0].set_value("Documents").run()
+    assert at.selectbox(key="doc_pick").options == ["c.html"]
+    assert not at.exception
+
+
+def test_docsi_target_is_the_linked_project(data, monkeypatch):
+    _seed(data, with_conflict=False)
+    status = {
+        "configured": True,
+        "projects": [{"id": "p1", "name": "Shop"}, {"id": "p2", "name": "Other"}],
+        "error": "",
+    }
+    pid = _in_project("Web", "a.html")
+    at = _docsi_view(monkeypatch, status)
+    assert "not linked" in at.info[0].value and not at.checkbox
+    from bloodhound_f14.projects import update_project
+    from bloodhound_f14.transfers import DocsiProject, save_docsi_projects
+
+    save_docsi_projects([DocsiProject("p2", "Other")])
+    update_project(pid, "Web", "p2")
+    at.run()
+    target = at.selectbox(key=f"docsi_project-{pid}")
+    assert target.options == ["Other"] and target.disabled
+    assert at.selectbox(key=f"docsi_meeting-{pid}").options == ["2026-11-03 Kickoff"]
+
+
+def test_projects_page_creates_and_moves(data, monkeypatch):
+    import urllib.error
+    import urllib.request
+
+    from fastapi.testclient import TestClient
+
+    from bloodhound_f14.api import app, get_classifier
+
+    class NoLinks:
+        def analyze(self, items, meetings):
+            return []
+
+    monkeypatch.setitem(app.dependency_overrides, get_classifier, NoLinks)
+    monkeypatch.delenv("DOCSI_URL", raising=False)
+    client = TestClient(app)
+
+    def urlopen(req, timeout):  # the real API, without a server
+        path = req.full_url.removeprefix("http://localhost:8000")
+        answer = client.request(req.method, path, content=req.data, headers=dict(req.headers))
+        if answer.is_error:
+            raise urllib.error.HTTPError(
+                path, answer.status_code, "", {}, io.BytesIO(answer.content)
+            )
+        return io.BytesIO(answer.content)
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    _seed(data, with_conflict=True)
+    for name in ("a.html", "b.html", "c.html"):
+        record_processed(name, "meeting", datetime(2026, 11, 1))
+    at = AppTest.from_file(UI).run()
+    at.sidebar.radio[0].set_value("Projects").run()
+    at.text_input[0].set_value("Shop")
+    next(b for b in at.button if b.label == "Create").click().run()
+    assert at.success[0].value == "Created Shop."
+    assert at.sidebar.selectbox(key="project").options == ["Shop", "No project"]
+    at.multiselect[0].set_value(["a.html", "b.html"]).run()
+    next(b for b in at.button if b.label == "Move (2)").click().run()
+    assert not at.exception
+    assert at.success[0].value == "Moved 2 document(s) to Shop."
+
+    at.text_input[0].set_value("shop")  # the reason of a refusal is shown
+    next(b for b in at.button if b.label == "Create").click().run()
+    assert "already a project" in at.error[0].value

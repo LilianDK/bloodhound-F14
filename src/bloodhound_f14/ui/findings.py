@@ -76,3 +76,9 @@ def show_findings(findings: list[Finding], items: list[Item], meetings: list[Mee
         with st.expander(f"{len(repeats)} repeated discussions"):
             for f in repeats:
                 _finding_block(f, items, meetings)
+
+
+def plain(text: str) -> str:
+    """Text from documents, the LLM or docsi: show it as it is, not as Markdown."""
+    text = " ".join(text.split())
+    return "".join(f"\\{c}" if c in r"\`*_{}[]()<>#+-.!|~$:&" else c for c in text)
