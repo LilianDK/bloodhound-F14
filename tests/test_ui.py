@@ -1,3 +1,5 @@
+import io
+import sys
 from datetime import date, datetime
 from pathlib import Path
 
@@ -20,6 +22,7 @@ def data(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "MEETINGS_FILE", tmp_path / "meetings.json")
     monkeypatch.setattr(paths, "FINDINGS_FILE", tmp_path / "findings.json")
     monkeypatch.setattr(paths, "STORE_DIR", tmp_path / "store")
+    monkeypatch.setattr(paths, "TRANSFERS_FILE", tmp_path / "transfers.json")
     monkeypatch.setattr(paths, "CONFLUENCE_DIR", tmp_path / "confluence")
     monkeypatch.setenv("OLLAMA_HOST", "http://127.0.0.1:9")  # refused at once: "not reachable"
     return tmp_path
@@ -243,3 +246,69 @@ def test_sidebar_does_not_show_llm(data):
     at = AppTest.from_file(UI).run()
     text = " ".join(m.value for m in at.sidebar.markdown)
     assert "LLM" not in text and "llama3.1" not in text and "reachable" not in text
+
+
+def test_delete_goes_through_the_api(monkeypatch):
+    from bloodhound_f14.ui import api_client
+
+    sent = {}
+
+    def fake_urlopen(req, timeout):
+        sent.update(url=req.full_url, method=req.method)
+        return io.BytesIO(b'{"document": "a b.html"}')
+
+    monkeypatch.setattr(api_client.urllib.request, "urlopen", fake_urlopen)
+    assert api_client.delete_via_api("a b.html") == {"document": "a b.html"}
+    assert sent == {"url": "http://localhost:8000/documents/a%20b.html", "method": "DELETE"}
+
+
+def _docsi_view(monkeypatch, status, send=None) -> AppTest:
+    from bloodhound_f14.ui import api_client
+
+    monkeypatch.setattr(api_client, "docsi_status", lambda: status)
+    monkeypatch.setattr(api_client, "send_to_docsi", send)
+    monkeypatch.delitem(sys.modules, "bloodhound_f14.ui.docsi_page", raising=False)
+    at = AppTest.from_file(UI).run()
+    at.sidebar.radio[0].set_value("Send to docsi").run()
+    assert not at.exception
+    return at
+
+
+def test_docsi_not_configured(data, monkeypatch):
+    at = _docsi_view(monkeypatch, {"configured": False, "projects": [], "error": ""})
+    assert "DOCSI_URL" in at.info[0].value
+
+
+def test_docsi_choose_send_and_retry(data, monkeypatch):
+    from bloodhound_f14.transfers import Project, Transfer, record_transfers
+
+    _seed(data, with_conflict=True)
+    calls = []
+
+    def send(source, project_id, item_ids):
+        ok = bool(calls)  # the first attempt fails
+        calls.append((source, project_id, item_ids))
+        shop = Project("p1", "Shop")
+        now = datetime(2026, 12, 1)
+        record_transfers(Transfer(i, source, shop, ok, now, "docsi is down") for i in item_ids)
+        return {"sent": ok, "count": len(item_ids), "error": "" if ok else "docsi is down"}
+
+    status = {"configured": True, "projects": [{"id": "p1", "name": "Shop"}], "error": ""}
+    at = _docsi_view(monkeypatch, status, send)
+    at.selectbox(key="docsi_meeting").set_value("a.html").run()
+    assert [(c.label.split(":")[0], c.value) for c in at.checkbox] == [
+        ("**Decision", True),
+        ("**Risk", False),
+    ]
+    assert any("DB choice reversed" in c.value for c in at.caption)
+
+    at.button[0].click().run()
+    assert not at.exception
+    assert any("Not transferred yet" in m.value for m in at.main.markdown)
+    assert not at.checkbox[0].value  # it is offered as a retry instead
+    next(b for b in at.button if b.label == "Retry").click().run()
+    assert not at.exception
+    assert calls[0] == calls[1] and calls[0][:2] == ("a.html", "p1")
+    assert at.success[0].value == "Sent 1 result(s) to Shop."
+    assert not any(b.label == "Retry" for b in at.button)
+    assert any("✓ Sent 2026-12-01" in c.value for c in at.caption)

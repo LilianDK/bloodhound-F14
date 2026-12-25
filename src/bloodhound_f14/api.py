@@ -15,7 +15,7 @@ from fastapi import Depends, FastAPI, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from bloodhound_f14 import __version__, paths
+from bloodhound_f14 import __version__, docsi, paths
 from bloodhound_f14.classify import Classifier
 from bloodhound_f14.config import settings
 from bloodhound_f14.extract import extract_text
@@ -29,6 +29,7 @@ from bloodhound_f14.pipeline import (
     save_input,
 )
 from bloodhound_f14.store import delete_document, media_type, original_path
+from bloodhound_f14.transfers import Project
 
 app = FastAPI(title="bloodhound-f14", version=__version__)
 
@@ -122,6 +123,41 @@ class LLMResult(BaseModel):
     provider: str = "ollama"
 
 
+class ProjectResult(BaseModel):
+    """A docsi project that results can be sent to."""
+
+    id: str
+    name: str
+
+    @classmethod
+    def of(cls, p: Project) -> ProjectResult:
+        return cls(**p.to_dict())
+
+
+class DocsiResult(BaseModel):
+    """Whether results can be sent to docsi, and to which projects."""
+
+    configured: bool
+    projects: list[ProjectResult] = []
+    error: str = ""  # why docsi could not be asked; `projects` is then the last known list
+
+
+class SendRequest(BaseModel):
+    """Body of POST /docsi/send: the chosen results of one meeting."""
+
+    source: str
+    project_id: str
+    item_ids: list[str]
+
+
+class SendResult(BaseModel):
+    """Outcome of sending. If not `sent`, the results are kept as "not transferred yet"."""
+
+    sent: bool
+    count: int
+    error: str = ""
+
+
 @lru_cache
 def get_classifier() -> Classifier:
     """The LLM classifier; override in tests via app.dependency_overrides."""
@@ -198,7 +234,7 @@ def findings() -> list[FindingResult]:
 
 # ---- document store --------------------------------------------------------------------------
 @app.post("/documents", response_model=BatchResult)
-async def upload_documents(
+def upload_documents(
     files: list[UploadFile], classify: bool = True, classifier: Classifier = Depends(get_classifier)
 ) -> BatchResult:
     """Upload Confluence HTML exports: saved to input/confluence and the document store, then
@@ -206,7 +242,7 @@ async def upload_documents(
     pages = []
     for file in files:
         try:
-            pages.append(save_input(file.filename or "", await file.read()))
+            pages.append(save_input(file.filename or "", file.file.read()))
         except UnsupportedFileType as exc:
             raise HTTPException(status_code=415, detail=str(exc)) from exc
         except ValueError as exc:
@@ -228,5 +264,26 @@ def remove_document(name: str) -> DeletionResult:
     """Delete a document: its original, its entry in the list and its results on the timeline."""
     try:
         return DeletionResult(**delete_document(name).__dict__)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+# ---- docsi -----------------------------------------------------------------------------------
+@app.get("/docsi", response_model=DocsiResult)
+def docsi_status() -> DocsiResult:
+    """Whether docsi is configured and the projects its key may write to."""
+    if not docsi.configured():
+        return DocsiResult(configured=False)
+    projects, error = docsi.list_projects()
+    return DocsiResult(
+        configured=True, projects=[ProjectResult.of(p) for p in projects], error=error
+    )
+
+
+@app.post("/docsi/send", response_model=SendResult)
+def docsi_send(req: SendRequest) -> SendResult:
+    """Send chosen results of a meeting to the inbox of a docsi project (also to retry)."""
+    try:
+        return SendResult(**docsi.send(req.source, req.project_id, req.item_ids).__dict__)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

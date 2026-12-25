@@ -17,6 +17,8 @@ from bloodhound_f14.items import (
     save_items,
     save_meetings,
 )
+from bloodhound_f14.jsonstore import DATA_LOCK
+from bloodhound_f14.transfers import drop_transfers
 
 MEDIA_TYPES = {".html": "text/html", ".htm": "text/html", ".txt": "text/plain"}
 
@@ -68,6 +70,11 @@ def delete_document(name: str) -> Deletion:
     """Remove a document everywhere: original, input file, extracted text, processed list,
     its meeting, its results and findings that no longer connect two results."""
     name = safe_name(name)
+    with DATA_LOCK:
+        return _delete_document(name)
+
+
+def _delete_document(name: str) -> Deletion:
     original = _delete_original(name)
     _delete_pages(name)
     if paths.PROCESSED_FILE.is_file():
@@ -76,13 +83,14 @@ def delete_document(name: str) -> Deletion:
     items, meetings, findings = load_items(), load_meetings(), load_findings()
     kept_items = [i for i in items if i.source != name]
     kept_meetings = [m for m in meetings if m.source != name]
-    kept_findings = _without_items(findings, {i.id for i in items} - {i.id for i in kept_items})
+    kept_findings = without_items(findings, {i.id for i in items} - {i.id for i in kept_items})
     if kept_items != items:
         save_items(kept_items)
     if kept_meetings != meetings:
         save_meetings(kept_meetings)
     if kept_findings != findings:
         save_findings(kept_findings)
+    drop_transfers(name)
     return Deletion(
         document=name,
         original=original,
@@ -110,7 +118,7 @@ def _delete_pages(name: str) -> None:
                 paths.output_file(page, suffix).unlink(missing_ok=True)
 
 
-def _without_items(findings: list[Finding], removed_ids: set[str]) -> list[Finding]:
+def without_items(findings: list[Finding], removed_ids: set[str]) -> list[Finding]:
     """Findings without the removed results; those left with fewer than two are dropped."""
     kept = [
         replace(f, item_ids=tuple(i for i in f.item_ids if i not in removed_ids)) for f in findings

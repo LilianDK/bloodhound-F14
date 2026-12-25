@@ -33,6 +33,33 @@ def original_url(name: str) -> str | None:
     return f"{settings().public_api_url}/documents/{quote(name)}/original"
 
 
+def _request_json(method: str, path: str, body: dict | None = None, timeout: float = 60) -> dict:
+    request = urllib.request.Request(
+        f"{api_url()}{path}",
+        data=None if body is None else json.dumps(body).encode(),
+        method=method,
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        return json.loads(response.read())
+
+
+def delete_via_api(name: str) -> dict:
+    """Delete a document. The API does it, so it cannot collide with a running analysis."""
+    return _request_json("DELETE", f"/documents/{quote(name, safe='')}")
+
+
+def docsi_status() -> dict:
+    """{"configured": bool, "projects": [{"id", "name"}], "error": str}"""
+    return _request_json("GET", "/docsi")
+
+
+def send_to_docsi(source: str, project_id: str, item_ids: list[str]) -> dict:
+    """Send results of one meeting to a docsi project: {"sent": bool, "count": int, "error": str}"""
+    body = {"source": source, "project_id": project_id, "item_ids": item_ids}
+    return _request_json("POST", "/docsi/send", body)
+
+
 def upload_to_api(files: list[tuple[str, bytes]], timeout: float = 900) -> dict:
     """POST (name, content) pairs to /documents as multipart form data; the API stores and
     processes them. Returns the API's JSON answer ({"processed": [...], "findings": [...]})."""

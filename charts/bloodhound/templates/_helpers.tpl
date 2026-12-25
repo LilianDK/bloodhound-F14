@@ -43,7 +43,7 @@ volumeMounts:
 {{- end }}
 
 {{- define "bloodhound.secretEnv" -}}
-# Secret values (LLM_API_KEY, LANGFUSE_*_KEY), see README
+# Secret values (LLM_API_KEY, LANGFUSE_*_KEY, DOCSI_API_KEY), see README
 envFrom:
   - secretRef:
       name: {{ .Values.secrets.existingSecret | quote }}
