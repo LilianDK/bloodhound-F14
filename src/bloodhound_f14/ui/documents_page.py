@@ -7,16 +7,19 @@ from html import escape
 import streamlit as st
 
 from bloodhound_f14 import paths, theme
-from bloodhound_f14.documents import ProcessedDocument, load_processed
-from bloodhound_f14.pipeline import save_input
+from bloodhound_f14.documents import ProcessedDocument
+from bloodhound_f14.pipeline import DocumentExists, save_input
 from bloodhound_f14.store import original_path
+from bloodhound_f14.ui import scope
 from bloodhound_f14.ui.api_client import (
     API_ERRORS,
     api_url,
     delete_via_api,
+    error_detail,
     original_url,
     upload_to_api,
 )
+from bloodhound_f14.ui.findings import plain
 
 DOC_COLUMNS = ("Document name", "Date", "Type", "Topics", "Situation", "Complication", "Solution")
 EMPTY_CELL = '<span class="bh-empty">–</span>'
@@ -76,14 +79,21 @@ def documents_html(docs: list[ProcessedDocument]) -> str:
 
 
 def submit_documents(files: list[tuple[str, bytes]]) -> dict | None:
-    """Send files to the API for processing. If the API cannot be reached, keep them in
+    """Send files to the API for processing, into the chosen project. If the API cannot be reached, keep them in
     input/confluence and the store (processed later) and return None."""
     try:
         with st.spinner(f"Processing {len(files)} file(s) with the LLM ..."):
-            return upload_to_api(files)
+            return upload_to_api(files, scope.project_id())
     except API_ERRORS as exc:
-        for name, content in files:
-            save_input(name, content)
+        if reason := error_detail(exc):
+            st.error(f"Not saved: {reason}")
+            return None
+        try:
+            for name, content in files:
+                save_input(name, content, scope.project_id())
+        except DocumentExists as conflict:
+            st.error(f"Not saved: {conflict}")
+            return None
         st.warning(
             f"Saved {', '.join(n for n, _ in files)}, but the API at {api_url()} did not answer "
             f"({exc}). Run POST /confluence/process once it is up."
@@ -150,10 +160,11 @@ def confirm_delete(name: str) -> None:
 def documents_page() -> None:
     """The "Documents" view."""
     st.title("Processed documents")
+    st.caption(f"Project: {plain(scope.project_name())}. Uploads go to this project.")
     if flash := st.session_state.pop("flash", None):
         st.success(flash)
     upload_section()
-    docs = load_processed()
+    docs = scope.documents()
     if not docs:
         st.info("No documents processed yet.")
         return
@@ -168,7 +179,7 @@ def documents_page() -> None:
 
     st.subheader("Manage a document")
     pick, open_col, delete_col = st.columns([4, 1, 1], vertical_alignment="bottom")
-    name = pick.selectbox("Document", [d.name for d in docs], key="doc_pick")
+    name = pick.selectbox("Document", [d.name for d in docs], key=scope.key("doc_pick"))
     if open_col.button("Open", width="stretch", disabled=original_path(name) is None):
         show_original(name)
     if delete_col.button("🗑 Delete", width="stretch"):

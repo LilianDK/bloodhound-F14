@@ -15,19 +15,21 @@ import httpx
 from bloodhound_f14.config import settings
 from bloodhound_f14.items import Finding, Item, Meeting, load_findings, load_items, load_meetings
 from bloodhound_f14.jsonstore import DATA_LOCK
+from bloodhound_f14.projects import project_of
 from bloodhound_f14.transfers import (
-    Project,
+    DocsiProject,
     Transfer,
-    load_projects,
+    load_docsi_projects,
     record_transfers,
-    save_projects,
+    save_docsi_projects,
 )
 
 # Action items stay in bloodhound: they do not belong in documentation.
 SENDABLE_TERMS = ("decision", "requirement", "assumption", "issue", "risk")
 PRESELECTED_TERMS = ("decision", "requirement")
 TIMEOUT = 15.0  # seconds
-MAX_ITEMS = 200  # results per request, a limit of docsi
+MAX_RESULTS = 200  # docsi accepts this many per request, and texts up to these lengths:
+MAX_TITLE, MAX_TEXT, MAX_WARNING = 300, 4000, 1000
 
 
 class DocsiError(Exception):
@@ -56,6 +58,7 @@ def _request(method: str, path: str, body: dict | None = None) -> httpx.Response
             method,
             f"{cfg.docsi_url}{path}",
             json=body,
+            # docsi expects X-Docsi on every request that writes, in addition to the key.
             headers={"Authorization": f"Bearer {cfg.docsi_api_key}", "X-Docsi": "1"},
             timeout=TIMEOUT,
         )
@@ -63,49 +66,51 @@ def _request(method: str, path: str, body: dict | None = None) -> httpx.Response
         raise DocsiError(f"docsi is not reachable ({type(exc).__name__})") from exc
     if response.status_code in (401, 403):
         raise DocsiError("docsi refused the key (missing, blocked or not valid for this project)")
+    if response.status_code == 404:
+        raise DocsiError("docsi does not accept results for this project with this key")
     if not response.is_success:
         raise DocsiError(f"docsi answered with status {response.status_code}")
     return response
 
 
-def list_projects() -> tuple[list[Project], str]:
+def list_projects() -> tuple[list[DocsiProject], str]:
     """The projects the key may write to. If docsi cannot be asked: the last known ones and
     the reason."""
     try:
         answer = _request("GET", "/api/intake")
-        projects = [Project.from_dict(p) for p in answer.json()["projects"]]
+        projects = [DocsiProject.from_dict(p) for p in answer.json()["projects"]]
     except DocsiError as exc:
-        return load_projects(), str(exc)
+        return load_docsi_projects(), str(exc)
     except (ValueError, KeyError, TypeError):
-        return load_projects(), "docsi sent an answer that bloodhound does not understand"
-    save_projects(projects)
+        return load_docsi_projects(), "docsi sent an answer that bloodhound does not understand"
+    save_docsi_projects(projects)
     return projects, ""
 
 
 def payload(
     meeting: Meeting, items: list[Item], findings: list[Finding], current: list[str]
 ) -> dict:
-    """Body for docsi: the meeting and its results, conflicts as a warning. `current` are the ids
-    of all results the meeting has now: docsi tells a new wording from a new result by them."""
+    """Body for docsi: the meeting and its chosen results, conflicts added as a warning.
+    `current` are the ids of all results the meeting has now: docsi uses it to recognize a
+    result that was only worded differently."""
     conflicts = [f for f in findings if f.kind == "inconsistency"]
     return {
-        "meeting": {
-            "source": meeting.source[:300],
-            "title": meeting.title[:300],
-        },
-        "current": current[:2000],
+        "meeting": {"source": meeting.source, "title": meeting.title[:MAX_TITLE]},
         "items": [
             {
                 "id": i.id,
                 "term": i.term,
-                "text": i.text[:4000],
+                "text": i.text[:MAX_TEXT],
+                "quote": i.quote[:MAX_TEXT],
+                "topic": i.topic[:MAX_TITLE],
                 "date": i.date.isoformat(),
-                "topic": i.topic[:300],
-                "quote": i.quote[:4000],
-                "warning": " ".join(f.explanation for f in conflicts if i.id in f.item_ids)[:1000],
+                "warning": " ".join(f.explanation for f in conflicts if i.id in f.item_ids)[
+                    :MAX_WARNING
+                ],
             }
             for i in items
         ],
+        "current": current,
     }
 
 
@@ -115,24 +120,25 @@ def send(source: str, project_id: str, item_ids: list[str]) -> SendOutcome:
     request itself makes no sense."""
     if not configured():
         raise ValueError("docsi is not configured (DOCSI_URL)")
-    project = next((p for p in load_projects() if p.id == project_id), None)
+    owner = project_of(source)
+    if owner and (owner.docsi is None or owner.docsi.id != project_id):
+        raise ValueError(f"{owner.name} is not linked to this docsi project")
+    project = next((p for p in load_docsi_projects() if p.id == project_id), None)
     if project is None:
         raise ValueError("Unknown docsi project")
     with DATA_LOCK:
         meeting = next((m for m in load_meetings() if m.source == source), None)
-        by_id = {i.id: i for i in load_items() if i.source == source and i.term in SENDABLE_TERMS}
+        items = [i for i in load_items() if i.source == source]
+        by_id = {i.id: i for i in items if i.term in SENDABLE_TERMS}
         chosen = list(dict.fromkeys(item_ids))
         if meeting is None or not chosen or any(i not in by_id for i in chosen):
             raise ValueError("Choose existing results of one meeting (no action items)")
-        findings, current = load_findings(), list(by_id)
-        bodies = [
-            payload(meeting, [by_id[i] for i in chosen[n : n + MAX_ITEMS]], findings, current)
-            for n in range(0, len(chosen), MAX_ITEMS)
-        ]
+        if len(chosen) > MAX_RESULTS:
+            raise ValueError(f"Choose at most {MAX_RESULTS} results at once")
+        body = payload(meeting, [by_id[i] for i in chosen], load_findings(), [i.id for i in items])
         _record(source, project, chosen, sent=False, error="Sending was interrupted")
     try:
-        for body in bodies:
-            _request("POST", f"/api/intake/{quote(project.id, safe='')}", body)
+        _request("POST", f"/api/intake/{quote(project.id, safe='')}", body)
         error = ""
     except DocsiError as exc:
         error = str(exc)
@@ -142,6 +148,8 @@ def send(source: str, project_id: str, item_ids: list[str]) -> SendOutcome:
     return SendOutcome(sent=not error, count=len(chosen), error=error)
 
 
-def _record(source: str, project: Project, item_ids: list[str], sent: bool, error: str) -> None:
+def _record(
+    source: str, project: DocsiProject, item_ids: list[str], sent: bool, error: str
+) -> None:
     now = datetime.now().replace(microsecond=0)
     record_transfers(Transfer(i, source, project, sent, now, error) for i in item_ids)

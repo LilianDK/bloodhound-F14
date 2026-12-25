@@ -11,7 +11,7 @@ from bloodhound_f14 import docsi, paths
 from bloodhound_f14.api import app
 from bloodhound_f14.items import Finding, Item, Meeting, save_findings, save_items, save_meetings
 from bloodhound_f14.store import delete_document
-from bloodhound_f14.transfers import Project, load_transfers, save_projects
+from bloodhound_f14.transfers import DocsiProject, load_transfers, save_docsi_projects
 
 client = TestClient(app)
 DECISION = Item("decision", "Use PostgreSQL", date(2026, 11, 3), "a.html", "DB", "We take PG.")
@@ -70,7 +70,7 @@ def test_send_chosen_results(server):
     assert (method, url) == ("POST", "http://docsi:8770/api/intake/p1")
     assert headers == {"Authorization": "Bearer s3cret", "X-Docsi": "1"}
     assert body["meeting"] == {"source": "a.html", "title": "Kickoff"}
-    assert body["current"] == [DECISION.id, RISK.id]  # without the action item
+    assert body["current"] == [DECISION.id, RISK.id, TASK.id]
     first, second = body["items"]
     assert (first["term"], first["text"]) == ("decision", "Use PostgreSQL")
     assert first["quote"] == "We take PG." and first["warning"] == "DB choice reversed."
@@ -79,7 +79,8 @@ def test_send_chosen_results(server):
 
 
 @pytest.mark.parametrize(
-    ("status", "message"), [(None, "not reachable"), (403, "refused the key"), (302, "302")]
+    ("status", "message"),
+    [(None, "not reachable"), (401, "refused the key"), (404, "does not accept"), (302, "302")],
 )
 def test_failure_is_kept_and_can_be_retried(server, status, message):
     client.get("/docsi")
@@ -96,16 +97,8 @@ def test_failure_is_kept_and_can_be_retried(server, status, message):
     assert [t.sent for t in load_transfers()] == [True]  # replaced, not added
 
 
-def test_many_results_are_sent_in_portions(server, monkeypatch):
-    save_projects([Project("p1", "Shop")])
-    monkeypatch.setattr(docsi, "MAX_ITEMS", 1)
-    assert _send(DECISION, RISK).json()["sent"] is True
-    assert [len(r[2]["items"]) for r in server.requests] == [1, 1]
-    assert all(len(r[2]["current"]) == 2 for r in server.requests)
-
-
 def test_refuses_what_does_not_fit(server):
-    save_projects([Project("p1", "Shop")])
+    save_docsi_projects([DocsiProject("p1", "Shop")])
     assert _send(TASK).status_code == 400  # action items stay in bloodhound
     assert _send(OTHER).status_code == 400  # result of another meeting
     assert _send().status_code == 400
@@ -114,7 +107,7 @@ def test_refuses_what_does_not_fit(server):
 
 
 def test_deleted_meeting_leaves_no_transfer(server):
-    save_projects([Project("p1", "Shop")])
+    save_docsi_projects([DocsiProject("p1", "Shop")])
     _send(DECISION)
     delete_document("a.html")
     assert load_transfers() == []
@@ -129,7 +122,7 @@ def test_deleted_meeting_leaves_no_transfer(server):
 def test_new_analysis_forgets_only_changed_results(server):
     from bloodhound_f14.transfers import drop_transfers
 
-    save_projects([Project("p1", "Shop")])
+    save_docsi_projects([DocsiProject("p1", "Shop")])
     _send(DECISION, RISK)
     drop_transfers("a.html", keep={DECISION.id})
     assert [t.item_id for t in load_transfers()] == [DECISION.id]

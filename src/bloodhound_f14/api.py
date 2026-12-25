@@ -10,26 +10,31 @@ from __future__ import annotations
 
 from datetime import date
 from functools import lru_cache
+from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
-from bloodhound_f14 import __version__, docsi, paths
+from bloodhound_f14 import __version__, docsi, paths, projects
 from bloodhound_f14.classify import Classifier
 from bloodhound_f14.config import settings
+from bloodhound_f14.documents import load_processed
 from bloodhound_f14.extract import extract_text
 from bloodhound_f14.items import Finding, load_findings
 from bloodhound_f14.llm import llm_status
 from bloodhound_f14.pipeline import (
     BatchOutcome,
+    DocumentExists,
     UnsupportedFileType,
     analyze_all,
+    check_input,
     process_pages,
     save_input,
 )
+from bloodhound_f14.projects import Project, UnknownProject
 from bloodhound_f14.store import delete_document, media_type, original_path
-from bloodhound_f14.transfers import Project
+from bloodhound_f14.transfers import DocsiProject
 
 app = FastAPI(title="bloodhound-f14", version=__version__)
 
@@ -124,22 +129,49 @@ class LLMResult(BaseModel):
     provider: str = "ollama"
 
 
-class ProjectResult(BaseModel):
+class DocsiProjectResult(BaseModel):
     """A docsi project that results can be sent to."""
 
     id: str
     name: str
 
     @classmethod
+    def of(cls, p: DocsiProject) -> DocsiProjectResult:
+        return cls(**p.to_dict())
+
+
+class ProjectResult(BaseModel):
+    """A bloodhound project."""
+
+    id: str
+    name: str
+    docsi: DocsiProjectResult | None = None  # the docsi project its results are sent to
+    documents: list[str] = []
+
+    @classmethod
     def of(cls, p: Project) -> ProjectResult:
         return cls(**p.to_dict())
+
+
+class ProjectRequest(BaseModel):
+    """Body to create or change a project."""
+
+    name: str
+    docsi_id: str = ""  # "" = not linked
+
+
+class AssignRequest(BaseModel):
+    """Body of POST /projects/assign."""
+
+    documents: list[str]
+    project_id: str  # "" = no project
 
 
 class DocsiResult(BaseModel):
     """Whether results can be sent to docsi, and to which projects."""
 
     configured: bool
-    projects: list[ProjectResult] = []
+    projects: list[DocsiProjectResult] = []
     error: str = ""  # why docsi could not be asked; `projects` is then the last known list
 
 
@@ -163,6 +195,12 @@ class SendResult(BaseModel):
 def get_classifier() -> Classifier:
     """The LLM classifier; override in tests via app.dependency_overrides."""
     return Classifier()
+
+
+@app.exception_handler(UnknownProject)
+def unknown_project(_: Request, exc: UnknownProject) -> JSONResponse:
+    """404 wherever a project id does not exist."""
+    return JSONResponse(status_code=404, content={"detail": str(exc)})
 
 
 # ---- status ----------------------------------------------------------------------------------
@@ -222,9 +260,13 @@ def process_confluence(
 
 
 @app.post("/analyze", response_model=list[FindingResult])
-def analyze(classifier: Classifier = Depends(get_classifier)) -> list[FindingResult]:
-    """Re-run the analysis over all results: conflicts, repeats and relations."""
-    return [FindingResult.of(f) for f in analyze_all(classifier)]
+def analyze(
+    project: Annotated[list[str] | None, Query()] = None,
+    classifier: Classifier = Depends(get_classifier),
+) -> list[FindingResult]:
+    """Re-run the analysis: conflicts, repeats and relations within each project, or only within
+    the given ones (`project=` with an empty value: documents without a project)."""
+    return [FindingResult.of(f) for f in analyze_all(classifier, project)]
 
 
 @app.get("/findings", response_model=list[FindingResult])
@@ -236,16 +278,31 @@ def findings() -> list[FindingResult]:
 # ---- document store --------------------------------------------------------------------------
 @app.post("/documents", response_model=BatchResult)
 def upload_documents(
-    files: list[UploadFile], classify: bool = True, classifier: Classifier = Depends(get_classifier)
+    files: list[UploadFile],
+    classify: bool = True,
+    project: str | None = None,
+    classifier: Classifier = Depends(get_classifier),
 ) -> BatchResult:
     """Upload Confluence HTML exports: saved to input/confluence and the document store, then
-    processed like /confluence/process (only the uploaded files)."""
+    processed like /confluence/process (only the uploaded files). They go to `project`; without
+    it, known documents stay where they are and new ones get no project."""
+    if project:
+        projects.get_project(project)
     pages = []
-    for file in files:
+    # Check all files first, so that one bad file does not leave the others half uploaded.
+    for step in (
+        lambda f: check_input(f.filename or "", project),
+        lambda f: pages.append(save_input(f.filename or "", f.file.read(), project)),
+    ):
         try:
-            pages.append(save_input(file.filename or "", file.file.read()))
+            for file in files:
+                step(file)
         except UnsupportedFileType as exc:
             raise HTTPException(status_code=415, detail=str(exc)) from exc
+        except DocumentExists as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except UnknownProject:
+            raise
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
     return BatchResult.of(process_pages(pages, classifier if classify else None))
@@ -269,6 +326,50 @@ def remove_document(name: str) -> DeletionResult:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+# ---- projects --------------------------------------------------------------------------------
+@app.get("/projects", response_model=list[ProjectResult])
+def list_projects() -> list[ProjectResult]:
+    """All projects with their documents and the docsi project they are linked to."""
+    return [ProjectResult.of(p) for p in projects.load_projects()]
+
+
+@app.post("/projects", response_model=ProjectResult)
+def create_project(req: ProjectRequest) -> ProjectResult:
+    """Create a project."""
+    try:
+        return ProjectResult.of(projects.create_project(req.name, req.docsi_id))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/projects/assign", response_model=list[ProjectResult])
+def assign_documents(req: AssignRequest) -> list[ProjectResult]:
+    """Move documents to a project. Run POST /analyze for it afterwards to compare them."""
+    known = {d.name for d in load_processed()}
+    if unknown := [d for d in req.documents if d not in known]:
+        raise HTTPException(status_code=404, detail=f"Unknown document: {unknown[0]}")
+    projects.assign_documents(req.documents, req.project_id)
+    return list_projects()
+
+
+@app.put("/projects/{project_id}", response_model=ProjectResult)
+def update_project(project_id: str, req: ProjectRequest) -> ProjectResult:
+    """Rename a project and set the docsi project it is linked to."""
+    try:
+        return ProjectResult.of(projects.update_project(project_id, req.name, req.docsi_id))
+    except UnknownProject:
+        raise
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.delete("/projects/{project_id}")
+def delete_project(project_id: str) -> dict[str, str]:
+    """Delete a project. Its documents and results stay, without a project."""
+    projects.delete_project(project_id)
+    return {"deleted": project_id}
+
+
 # ---- docsi -----------------------------------------------------------------------------------
 @app.get("/docsi", response_model=DocsiResult)
 def docsi_status() -> DocsiResult:
@@ -277,7 +378,7 @@ def docsi_status() -> DocsiResult:
         return DocsiResult(configured=False)
     projects, error = docsi.list_projects()
     return DocsiResult(
-        configured=True, projects=[ProjectResult.of(p) for p in projects], error=error
+        configured=True, projects=[DocsiProjectResult.of(p) for p in projects], error=error
     )
 
 

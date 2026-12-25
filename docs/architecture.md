@@ -34,7 +34,8 @@
 | 7. per topic: conflicts, repeats | `prompt/analyze_topic.md` | `data/findings.json` |
 | 8. across topics: relations, conflicts, repeats | `prompt/analyze_relations.md` | `data/findings.json` |
 
-Steps 3–6 run per document, 7–8 once per batch over everything stored. Every LLM call asks
+Steps 3–6 run per document, 7–8 once per batch over all results of the projects
+concerned. Results of different projects are never compared. Every LLM call asks
 for JSON that matches a schema (temperature 0), so answers can be parsed reliably. Each
 finding carries an `explanation` written by the LLM, shown in the UI.
 
@@ -63,6 +64,7 @@ language of the document (`RESULT_LANGUAGE` overrides it), quotes stay as writte
 | `items.py` | `Item`, `Meeting`, `Finding` and their JSON files; topic lineage |
 | `documents.py` | processed-documents list |
 | `store.py` | document store: keep, open, delete (with all derived data) |
+| `projects.py` | projects, their documents and the docsi project they are linked to |
 | `docsi.py` | sends chosen results to docsi |
 | `transfers.py` | what was sent to docsi and what is still open |
 | `protocol.py` | template and HTML for protocols written in the UI |
@@ -86,8 +88,12 @@ language of the document (`RESULT_LANGUAGE` overrides it), quotes stay as writte
 | `items.json` | results: type, text, date, source, topic, quote |
 | `findings.json` | conflicts / repeats / relations: kind, topic(s), item ids, explanation |
 | `transfers.json` | results sent to docsi: result, project, sent or open, time, error |
+| `projects.json` | projects: name, linked docsi project, names of their documents |
 | `docsi_projects.json` | the docsi projects listed last |
 | `store/` | the original files |
 
 Item ids are stable hashes of source, type and text, so re-processing a document replaces
 its results instead of duplicating them.
+
+Document names are unique across all projects. A document that is in no project shows up under
+"No project"; this is also where everything from before projects existed can be found.
