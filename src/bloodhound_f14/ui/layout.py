@@ -8,12 +8,16 @@ from bloodhound_f14 import theme
 from bloodhound_f14.config import settings
 from bloodhound_f14.llm import PROVIDERS
 from bloodhound_f14.logo import logo_data_uri, pose_data_uri
+from bloodhound_f14.ui import scope
 
 SIDEBAR_BLUE = theme.NAVY_DEEP
 SIDEBAR_CSS = f"""
 <style>
   [data-testid="stSidebar"] {{ background-color: {SIDEBAR_BLUE}; }}
   [data-testid="stSidebar"] * {{ color: {theme.WHITE}; }}
+  [data-testid="stSidebar"] [data-testid="stSelectbox"] [data-baseweb="select"] > div,
+  [data-testid="stSidebar"] [data-testid="stSelectbox"] [role="group"],
+  [data-testid="stSidebar"] [data-testid="stSelectbox"] input {{ background-color: {theme.NAVY}; }}
   [data-testid="stSidebar"] hr {{ border-color: {theme.rgba(theme.ICE, 0.3)}; }}
   [data-testid="stSidebar"] code {{ background: {theme.rgba(theme.CYAN, 0.18)}; color: {theme.ICE}; }}
 </style>
@@ -76,9 +80,10 @@ def apply_theme() -> None:
 
 
 def sidebar(views: list[str]) -> str:
-    """Logo, view switch and dark mode toggle. Returns the chosen view."""
+    """Logo, project, view switch and dark mode toggle. Returns the chosen view."""
     st.markdown(SIDEBAR_CSS, unsafe_allow_html=True)
     st.sidebar.markdown(LOGO_CSS + logo_html(), unsafe_allow_html=True)
+    scope.project_select()
     view = st.sidebar.radio("View", views)
     st.sidebar.divider()
     st.sidebar.toggle("Dark mode", value=True, key="dark_mode")

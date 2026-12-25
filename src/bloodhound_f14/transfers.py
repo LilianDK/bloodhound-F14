@@ -11,7 +11,7 @@ from bloodhound_f14.jsonstore import DATA_LOCK, load_records, save_records
 
 
 @dataclass(frozen=True)
-class Project:
+class DocsiProject:
     """A docsi project the key may write to."""
 
     id: str
@@ -21,7 +21,7 @@ class Project:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, d: dict) -> Project:
+    def from_dict(cls, d: dict) -> DocsiProject:
         return cls(str(d["id"]), str(d["name"]))
 
 
@@ -31,7 +31,7 @@ class Transfer:
 
     item_id: str
     source: str  # document name of the meeting
-    project: Project
+    project: DocsiProject
     sent: bool  # False: not transferred yet, can be retried
     at: datetime
     error: str = ""
@@ -42,7 +42,7 @@ class Transfer:
     @classmethod
     def from_dict(cls, d: dict) -> Transfer:
         at = datetime.fromisoformat(d["at"])
-        return cls(**{**d, "project": Project.from_dict(d["project"]), "at": at})
+        return cls(**{**d, "project": DocsiProject.from_dict(d["project"]), "at": at})
 
 
 def load_transfers() -> list[Transfer]:
@@ -67,12 +67,12 @@ def drop_transfers(source: str, keep: Collection[str] = ()) -> None:
             save_records(after, paths.TRANSFERS_FILE)
 
 
-def load_projects() -> list[Project]:
+def load_docsi_projects() -> list[DocsiProject]:
     """The projects docsi listed last."""
-    return load_records(paths.DOCSI_PROJECTS_FILE, Project.from_dict)
+    return load_records(paths.DOCSI_PROJECTS_FILE, DocsiProject.from_dict)
 
 
-def save_projects(projects: list[Project]) -> None:
+def save_docsi_projects(projects: list[DocsiProject]) -> None:
     """Remember the projects, so results can be marked for sending while docsi is down."""
     with DATA_LOCK:
         save_records(projects, paths.DOCSI_PROJECTS_FILE)

@@ -14,6 +14,7 @@ from bloodhound_f14 import paths
 from bloodhound_f14.demo_data import FINDINGS, ITEMS, MEETINGS, SUMMARIES
 from bloodhound_f14.documents import record_processed
 from bloodhound_f14.items import Meeting, save_findings, save_items, save_meetings
+from bloodhound_f14.projects import assign_documents, create_project
 from bloodhound_f14.protocol import page_html
 from bloodhound_f14.store import store_original
 
@@ -47,6 +48,7 @@ def minutes_html(meeting: Meeting) -> str:
     return page_html(meeting.title, body, extra_css=".meta{color:#6B778C}")
 
 
+DEMO_PROJECT = "Customer portal"
 API_REFERENCE = "api-reference.html"  # a document that is not a meeting
 API_REFERENCE_HTML = (
     "<!DOCTYPE html><html><head><meta charset='utf-8'><title>API reference</title></head><body>"
@@ -61,6 +63,7 @@ def seed_demo() -> None:
     save_items(ITEMS)
     save_findings(FINDINGS)
     paths.PROCESSED_FILE.unlink(missing_ok=True)
+    paths.PROJECTS_FILE.unlink(missing_ok=True)
     for m in MEETINGS:
         when = datetime.combine(m.date, time(18))
         record_processed(m.source, "meeting", when, topics=m.topics, **SUMMARIES[m.source])
@@ -73,6 +76,8 @@ def seed_demo() -> None:
         **SUMMARIES[API_REFERENCE],
     )
     store_original(API_REFERENCE, API_REFERENCE_HTML.encode("utf-8"))
+    project = create_project(DEMO_PROJECT)
+    assign_documents([*(m.source for m in MEETINGS), API_REFERENCE], project.id)
     print(f"Demo data written to {paths.DATA_DIR}")
 
 

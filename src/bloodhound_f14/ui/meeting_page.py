@@ -10,8 +10,9 @@ import streamlit as st
 from bloodhound_f14.documents import load_processed
 from bloodhound_f14.items import load_findings, load_items, load_meetings
 from bloodhound_f14.protocol import TEMPLATE, protocol_filename, protocol_html
+from bloodhound_f14.ui import scope
 from bloodhound_f14.ui.documents_page import submit_documents
-from bloodhound_f14.ui.findings import show_findings, show_results
+from bloodhound_f14.ui.findings import plain, show_findings, show_results
 
 
 def meeting_page() -> None:
@@ -19,7 +20,8 @@ def meeting_page() -> None:
     st.title("New meeting protocol")
     st.caption(
         "Write the protocol and save it. It is stored like an uploaded document, the LLM sorts "
-        "it into topics and result types and checks it against the timeline for conflicts."
+        "it into topics and result types and checks it against the timeline for conflicts. "
+        f"It goes to the project: {plain(scope.project_name())}."
     )
     if result := st.session_state.pop("protocol_result", None):
         show_protocol_result(result)
