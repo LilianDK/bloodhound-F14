@@ -25,7 +25,7 @@ repository is public. Provider and model are in [values-prod.yaml](values-prod.y
 **API key:** secret values never go into the values. The chart reads the Secret
 `bloodhound-secrets`, which the platform repository provides in the app's namespace. It needs
 the key `LLM_API_KEY` (exactly this name, because `envFrom` uses the keys as variable names),
-optionally also `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`. After changing it, restart
+optionally also `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`, or `DOCSI_API_KEY`. After changing it, restart
 the deployment. Without the platform repository, create the Secret by hand:
 
 ```sh
@@ -73,8 +73,9 @@ Open http://localhost:8501 (UI) or http://localhost:8000/docs (API).
 | `llm.verifyTls` | `true` | `false` accepts any certificate of the LLM server |
 | `llm.caConfigMap` | *(empty)* | ConfigMap with the internal CA (PEM) |
 | `llm.caKey` | `ca.crt` | key in that ConfigMap |
-| `secrets.existingSecret` | `bloodhound-secrets` | Secret with `LLM_API_KEY` and optional Langfuse keys |
+| `secrets.existingSecret` | `bloodhound-secrets` | Secret with `LLM_API_KEY` and optional Langfuse and docsi keys |
 | `langfuse.baseUrl` | *(empty)* | self-hosted Langfuse for tracing |
+| `docsi.baseUrl` | *(empty = off)* | docsi server for "Send to docsi"; key `DOCSI_API_KEY` in the Secret |
 | `publicApiUrl` | `http://localhost:8000` | API URL the browser can reach (links to originals) |
 
 Public cloud LLM APIs are refused by the app. If exposing the API via your own gateway,

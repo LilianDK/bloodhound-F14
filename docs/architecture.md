@@ -4,15 +4,20 @@
             ┌──────────────── Docker Compose ───────────────────────────────────┐
  Browser ──▶│ ui (Streamlit, :8501) ──HTTP──▶ api (FastAPI, :8000) ──▶ ollama   │
             │        │                             │        │          (:11434) │
-            │        └──── reads/writes ───────────┴── data/, input/, output/   │
+            │        └──── reads ──────────────────┴── data/, input/, output/   │
             │                                      └─▶ extractor service (opt.) │
             └───────────────────────────────────────────────────────────────────┘
 ```
 
-- **ui** shows the data and lets you write protocols, upload and delete documents. Anything
-  that needs the LLM is sent to the API.
-- **api** runs the pipeline: store → extract → classify → analyze.
-- **ollama** runs the LLM locally. No document leaves your machine. Instead of the bundled
+- **ui** shows the data and lets you write protocols, upload and delete documents. It only
+  reads the files under `data/`; every change is made by the API. Only if the API is down
+  are new documents put into `input/` and the store, to be processed later.
+- **api** runs the pipeline: store → extract → classify → analyze. It is the only process that
+  changes the data, one change after the other (`jsonstore.DATA_LOCK`), always starting from the
+  current files. Run it with a single worker.
+- **docsi** (optional) receives the results a person chose under "Send to docsi", see
+  [docsi.md](docsi.md).
+- **ollama** runs the LLM locally. No document is sent to a cloud service. Instead of the bundled
   Ollama you can connect your own local LLM server (`LLM_PROVIDER`, `LLM_URL`, see README).
 - Both services share the project folders as volumes; all state is in plain JSON/HTML files.
 
@@ -51,6 +56,8 @@ finding carries an `explanation` written by the LLM, shown in the UI.
 | `items.py` | `Item`, `Meeting`, `Finding` and their JSON files; topic lineage |
 | `documents.py` | processed-documents list |
 | `store.py` | document store: keep, open, delete (with all derived data) |
+| `docsi.py` | sends chosen results to docsi |
+| `transfers.py` | what was sent to docsi and what is still open |
 | `protocol.py` | template and HTML for protocols written in the UI |
 | `api.py` | FastAPI endpoints (thin layer over the modules above) |
 | `timeline_svg.py` | the timeline graphic: SVG and the HTML page around it |
@@ -71,6 +78,8 @@ finding carries an `explanation` written by the LLM, shown in the UI.
 | `meetings.json` | meetings: source document, title, date, topics |
 | `items.json` | results: type, text, date, source, topic, quote |
 | `findings.json` | conflicts / repeats / relations: kind, topic(s), item ids, explanation |
+| `transfers.json` | results sent to docsi: result, project, sent or open, time, error |
+| `docsi_projects.json` | the docsi projects listed last |
 | `store/` | the original files |
 
 Item ids are stable hashes of source, type and text, so re-processing a document replaces

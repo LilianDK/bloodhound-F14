@@ -7,6 +7,8 @@ For every document:
     3. classify with the LLM: topics, meeting yes/no, results, S/C/S summary   (classify.py)
        -> output/confluence/<name>.json, data/items.json, data/meetings.json
     4. add it to the processed-documents list              (documents.py)
+Results are saved after every document. A document that is deleted or replaced while it is being
+processed is left out, so an analysis never brings back what was removed in the meantime.
 Afterwards, once per batch:
     5. analyze all results again: conflicts, repeats, relations   -> data/findings.json
 """
@@ -14,6 +16,7 @@ Afterwards, once per batch:
 from __future__ import annotations
 
 import json
+import threading
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
@@ -24,7 +27,6 @@ from bloodhound_f14.documents import SCS_PARTS, record_processed
 from bloodhound_f14.extract import ExtractedText, Extractor, get_extractor
 from bloodhound_f14.items import (
     Finding,
-    Item,
     Meeting,
     all_topics,
     load_items,
@@ -33,7 +35,11 @@ from bloodhound_f14.items import (
     save_items,
     save_meetings,
 )
-from bloodhound_f14.store import safe_name, store_original
+from bloodhound_f14.jsonstore import DATA_LOCK
+from bloodhound_f14.store import safe_name, store_original, without_items
+from bloodhound_f14.transfers import drop_transfers
+
+_ANALYSIS_LOCK = threading.Lock()  # one analysis at a time; the last one sees all results
 
 
 class UnsupportedFileType(ValueError):
@@ -57,33 +63,29 @@ def save_input(name: str, content: bytes) -> Path:
         raise UnsupportedFileType(f"{name}: only {', '.join(paths.HTML_SUFFIXES)} is supported")
     paths.CONFLUENCE_DIR.mkdir(parents=True, exist_ok=True)
     page = paths.CONFLUENCE_DIR / name
-    page.write_bytes(content)
-    store_original(name, content)
+    with DATA_LOCK:
+        page.write_bytes(content)
+        store_original(name, content)
     return page
 
 
-@dataclass
-class _Results:
-    """All stored results while a batch runs; written back once at the end."""
+def _content(page: Path) -> bytes | None:
+    """The file's content, or None if it was deleted."""
+    try:
+        return page.read_bytes()
+    except FileNotFoundError:
+        return None
 
-    items: list[Item]
-    meetings: list[Meeting]
 
-    @classmethod
-    def load(cls) -> _Results:
-        return cls(load_items(), load_meetings())
-
-    def save(self) -> None:
-        save_items(self.items)
-        save_meetings(self.meetings)
-
-    def replace(self, source: str, title: str, c: Classification, fallback_date: date) -> None:
-        """Swap earlier results of the document `source` for the new ones."""
-        self.items = [i for i in self.items if i.source != source] + c.items
-        self.meetings = [m for m in self.meetings if m.source != source]
-        if c.is_meeting_documentation:
-            when = c.meeting_date or fallback_date
-            self.meetings.append(Meeting(source, title, when, tuple(c.topics)))
+def _save_results(source: str, title: str, c: Classification, fallback_date: date) -> None:
+    """Swap the stored results of the document `source` for the new ones."""
+    save_items([i for i in load_items() if i.source != source] + c.items)
+    meetings = [m for m in load_meetings() if m.source != source]
+    if c.is_meeting_documentation:
+        when = c.meeting_date or fallback_date
+        meetings.append(Meeting(source, title, when, tuple(c.topics)))
+    save_meetings(meetings)
+    drop_transfers(source, keep={i.id for i in c.items})
 
 
 def process_pages(
@@ -94,29 +96,52 @@ def process_pages(
     """Run the pipeline for `pages` (files below input/confluence). Without a classifier the
     text is only extracted (no LLM). Results of a document processed before are replaced."""
     extractor = extractor or get_extractor()
-    results = _Results.load()
     outcome = BatchOutcome(processed=[], output_dir=str(paths.CONFLUENCE_OUTPUT_DIR))
     for page in pages:
-        store_original(page.name, page.read_bytes())
-        extracted = extractor(page)
-        text_file = _write_text(page, extracted)
-        if classifier is None:
-            record_processed(page, "confluence")
-        else:
-            c = _classify_page(page, extracted, classifier, results)
-            _write_answer(text_file.with_suffix(".json"), extracted, c)
-            record_processed(
-                page,
-                "meeting" if c.is_meeting_documentation else "other",
-                topics=c.topics,
-                **{part: getattr(c, part) for part in SCS_PARTS},
-            )
-        outcome.processed.append(page.relative_to(paths.CONFLUENCE_DIR).as_posix())
-
+        if _process_page(page, classifier, extractor):
+            outcome.processed.append(page.relative_to(paths.CONFLUENCE_DIR).as_posix())
     if classifier is not None:
-        results.save()
         outcome.findings = analyze_all(classifier)
     return outcome
+
+
+def _process_page(page: Path, classifier: Classifier | None, extractor: Extractor) -> bool:
+    """Run steps 1-4 for one page. False if it was deleted or replaced in the meantime."""
+    with DATA_LOCK:
+        content = _content(page)
+        if content is None:
+            return False
+        store_original(page.name, content)
+        modified = datetime.fromtimestamp(page.stat().st_mtime).date()
+    try:
+        extracted = extractor(page)
+    except FileNotFoundError:
+        return False
+    c = None
+    if classifier is not None:
+        c = classifier.classify(
+            extracted.text,
+            source=page.name,
+            fallback_date=modified,
+            known_topics=all_topics(load_items()),
+        )
+
+    with DATA_LOCK:
+        if _content(page) != content:
+            return False
+        text_file = _write_text(page, extracted)
+        if c is None:
+            record_processed(page, "confluence")
+            return True
+        _write_answer(text_file.with_suffix(".json"), extracted, c)
+        _save_results(page.name, extracted.title, c, modified)
+        record_processed(
+            page,
+            "meeting" if c.is_meeting_documentation else "other",
+            topics=c.topics,
+            **{part: getattr(c, part) for part in SCS_PARTS},
+        )
+    return True
 
 
 def _write_text(page: Path, extracted: ExtractedText) -> Path:
@@ -127,21 +152,6 @@ def _write_text(page: Path, extracted: ExtractedText) -> Path:
     return target
 
 
-def _classify_page(
-    page: Path, extracted: ExtractedText, classifier: Classifier, results: _Results
-) -> Classification:
-    """Run the LLM steps for one page and put what it found into `results`."""
-    modified = datetime.fromtimestamp(page.stat().st_mtime).date()
-    c = classifier.classify(
-        extracted.text,
-        source=page.name,
-        fallback_date=modified,
-        known_topics=all_topics(results.items),
-    )
-    results.replace(page.name, extracted.title, c, modified)
-    return c
-
-
 def _write_answer(target: Path, extracted: ExtractedText, c: Classification) -> None:
     meta = {"name": extracted.name, "title": extracted.title, **c.to_json()}
     target.write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -149,6 +159,12 @@ def _write_answer(target: Path, extracted: ExtractedText, c: Classification) -> 
 
 def analyze_all(classifier: Classifier) -> list[Finding]:
     """Look for conflicts, repeats and relations across all stored results; save them."""
-    findings = classifier.analyze(load_items(), load_meetings())
-    save_findings(findings)
+    with _ANALYSIS_LOCK:
+        with DATA_LOCK:
+            items, meetings = load_items(), load_meetings()
+        findings = classifier.analyze(items, meetings)
+        with DATA_LOCK:  # results may have been deleted while the LLM was working
+            removed = {i.id for i in items} - {i.id for i in load_items()}
+            findings = without_items(findings, removed)
+            save_findings(findings)
     return findings

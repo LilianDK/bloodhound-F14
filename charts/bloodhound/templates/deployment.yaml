@@ -20,7 +20,12 @@ spec:
         - name: api
           {{- include "bloodhound.sharedContainer" . | nindent 10 }}
           command: ["bloodhound-f14-api", "--host", "0.0.0.0", "--port", "8000"]
-          env: {{- include "bloodhound.llmEnv" . | nindent 12 }}
+          env:
+            {{- include "bloodhound.llmEnv" . | nindent 12 }}
+            {{- with .Values.docsi.baseUrl }}
+            - name: DOCSI_URL
+              value: {{ . | quote }}
+            {{- end }}
           {{- include "bloodhound.secretEnv" . | nindent 10 }}
           ports:
             - name: api

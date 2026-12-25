@@ -18,6 +18,8 @@ every topic on one time axis with the conflicts highlighted.
   checked against the timeline.
 - **Documents** – everything processed, with AI topics and a Situation / Complication /
   Solution summary; upload, open the original, delete.
+- **Send to docsi** – choose results of a meeting and send them to the inbox of a docsi project
+  (optional, see below).
 - Everything runs locally; the intro text names the LLM in use.
 
 Result types (definitions in `definitions/`): `decision`, `assumption`, `risk`,
@@ -75,6 +77,8 @@ All settings are environment variables (in Docker: the `.env` file). Defaults wo
 | `LLM_VERIFY_TLS` | `true` | `false` accepts any certificate of the LLM server; better: trust the internal CA with `SSL_CERT_FILE` |
 | `SSL_CERT_FILE` | *(empty)* | PEM file with the CA certificates to trust, for an LLM server with a certificate from an internal CA |
 | `BLOODHOUND_EXTRACTOR_URL` | *(empty = built-in)* | external text extractor service |
+| `DOCSI_URL` | *(empty = off)* | docsi server that receives chosen results |
+| `DOCSI_API_KEY` | *(empty)* | key created by a docsi administrator |
 | `BLOODHOUND_API_URL` | `http://localhost:8000` | how the UI server reaches the API |
 | `BLOODHOUND_API_PUBLIC_URL` | = `BLOODHOUND_API_URL` | how your browser reaches the API (links to originals) |
 | `BLOODHOUND_ROOT` | current folder | project folder with `input/`, `data/`, ... |
@@ -136,6 +140,14 @@ The service receives `POST` with the file as multipart field `file` and answers
 `{"text": "...", "title": "..."}`. `GET /health` shows which extractor is active. Details:
 [docs/extractor-service.md](docs/extractor-service.md).
 
+### Sending results to docsi
+
+With `DOCSI_URL` and `DOCSI_API_KEY` set, the view **Send to docsi** offers the results of a
+meeting for a docsi project. Decisions and requirements are preselected, action items stay in
+bloodhound. Nothing is sent automatically. Results that did not arrive are kept as "not
+transferred yet" and can be sent again. docsi has to provide the inbox described in
+[docs/docsi.md](docs/docsi.md).
+
 ## How it works
 
 ```
@@ -164,6 +176,8 @@ prompts via placeholders (see below). Architecture, modules and data files:
 | DELETE | `/documents/{name}` | delete a document with its results and findings |
 | POST | `/analyze` | re-run the analysis over all results |
 | GET | `/findings` | conflicts, repeats and relations from the last analysis |
+| GET | `/docsi` | docsi connected? projects the key may write to |
+| POST | `/docsi/send` | send chosen results of a meeting to a docsi project |
 
 ## Prompts and definitions
 
@@ -189,7 +203,7 @@ bloodhound-f14/
 ├── definitions/          one definition per result type
 ├── data/                 generated: JSON data + store/ with the originals
 ├── output/               generated: extracted text and LLM answer per document
-├── docs/                 architecture, extractor service
+├── docs/                 architecture, extractor service, docsi
 ├── sbom/                 software bill of materials (CycloneDX)
 ├── src/bloodhound_f14/   the code (see docs/architecture.md)
 └── tests/

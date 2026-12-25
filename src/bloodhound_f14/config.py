@@ -13,6 +13,8 @@ docker-compose.yml, which in turn reads an optional `.env` file next to it (see 
 | LLM_VERIFY_TLS               | true                       | API, UI  | false = accept any certificate of the LLM server |
 | SSL_CERT_FILE                | (empty)                    | API, UI  | PEM file with the CA certificates to trust (read by httpx) |
 | BLOODHOUND_EXTRACTOR_URL     | (empty = built-in)         | API      | external text extractor service |
+| DOCSI_URL                    | (empty = off)              | API      | docsi server that receives results |
+| DOCSI_API_KEY                | (empty)                    | API      | key created by a docsi administrator |
 | BLOODHOUND_API_URL           | http://localhost:8000      | UI       | how the UI server reaches the API |
 | BLOODHOUND_API_PUBLIC_URL    | = BLOODHOUND_API_URL       | UI       | how the browser reaches the API |
 
@@ -40,6 +42,8 @@ class Settings:
     llm_api_key: str
     llm_verify_tls: bool
     extractor_url: str  # "" means: use the built-in HTML extractor (bloodhound_f14.extract)
+    docsi_url: str  # "" means: sending results to docsi is off
+    docsi_api_key: str
     api_url: str
     public_api_url: str
 
@@ -65,6 +69,8 @@ def settings() -> Settings:
         llm_api_key=_env("LLM_API_KEY", ""),
         llm_verify_tls=_env("LLM_VERIFY_TLS", "true").lower() not in ("0", "false", "no", "off"),
         extractor_url=_env("BLOODHOUND_EXTRACTOR_URL", "").rstrip("/"),
+        docsi_url=_env("DOCSI_URL", "").rstrip("/"),
+        docsi_api_key=_env("DOCSI_API_KEY", ""),
         api_url=api_url,
         public_api_url=_env("BLOODHOUND_API_PUBLIC_URL", api_url).rstrip("/"),
     )

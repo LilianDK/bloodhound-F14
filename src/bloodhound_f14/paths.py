@@ -19,6 +19,8 @@ PROCESSED_FILE = DATA_DIR / "processed.json"
 ITEMS_FILE = DATA_DIR / "items.json"
 MEETINGS_FILE = DATA_DIR / "meetings.json"
 FINDINGS_FILE = DATA_DIR / "findings.json"
+TRANSFERS_FILE = DATA_DIR / "transfers.json"  # results sent (or to be sent) to docsi
+DOCSI_PROJECTS_FILE = DATA_DIR / "docsi_projects.json"  # last known docsi projects
 STORE_DIR = DATA_DIR / "store"  # document store: the original files, one per document name
 
 # Terms with one file <term>.md each in definitions/.

@@ -9,8 +9,14 @@ import streamlit as st
 from bloodhound_f14 import paths, theme
 from bloodhound_f14.documents import ProcessedDocument, load_processed
 from bloodhound_f14.pipeline import save_input
-from bloodhound_f14.store import delete_document, original_path
-from bloodhound_f14.ui.api_client import API_ERRORS, api_url, original_url, upload_to_api
+from bloodhound_f14.store import original_path
+from bloodhound_f14.ui.api_client import (
+    API_ERRORS,
+    api_url,
+    delete_via_api,
+    original_url,
+    upload_to_api,
+)
 
 DOC_COLUMNS = ("Document name", "Date", "Type", "Topics", "Situation", "Complication", "Solution")
 EMPTY_CELL = '<span class="bh-empty">–</span>'
@@ -128,9 +134,13 @@ def confirm_delete(name: str) -> None:
     )
     left, right = st.columns(2)
     if left.button("Delete", type="primary", width="stretch"):
-        d = delete_document(name)
+        try:
+            d = delete_via_api(name)
+        except API_ERRORS as exc:
+            st.error(f"Not deleted: the API at {api_url()} did not answer ({exc}).")
+            return
         st.session_state["flash"] = (
-            f"Deleted {d.document}: {d.items} results and {d.findings} findings removed."
+            f"Deleted {d['document']}: {d['items']} results and {d['findings']} findings removed."
         )
         st.rerun()
     if right.button("Cancel", width="stretch"):

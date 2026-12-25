@@ -46,6 +46,7 @@ def dirs(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "MEETINGS_FILE", tmp_path / "data" / "meetings.json")
     monkeypatch.setattr(paths, "FINDINGS_FILE", tmp_path / "data" / "findings.json")
     monkeypatch.setattr(paths, "STORE_DIR", tmp_path / "data" / "store")
+    monkeypatch.setattr(paths, "TRANSFERS_FILE", tmp_path / "data" / "transfers.json")
     return tmp_path
 
 

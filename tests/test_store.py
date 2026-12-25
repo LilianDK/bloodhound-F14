@@ -13,6 +13,7 @@ def data(tmp_path, monkeypatch):
     for name in ("PROCESSED_FILE", "ITEMS_FILE", "MEETINGS_FILE", "FINDINGS_FILE"):
         monkeypatch.setattr(paths, name, tmp_path / f"{name.lower()}.json")
     monkeypatch.setattr(paths, "STORE_DIR", tmp_path / "store")
+    monkeypatch.setattr(paths, "TRANSFERS_FILE", tmp_path / "transfers.json")
     monkeypatch.setattr(paths, "CONFLUENCE_DIR", tmp_path / "confluence")
     return tmp_path
 

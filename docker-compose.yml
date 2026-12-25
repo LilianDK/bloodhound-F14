@@ -58,6 +58,8 @@ services:
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
       BLOODHOUND_EXTRACTOR_URL: ${BLOODHOUND_EXTRACTOR_URL:-}  # empty = built-in extractor
+      DOCSI_URL: ${DOCSI_URL:-}                                # empty = "Send to docsi" is off
+      DOCSI_API_KEY: ${DOCSI_API_KEY:-}
     volumes: *project-volumes
     extra_hosts:
       - "host.docker.internal:host-gateway"   # reach an LLM server running on this computer

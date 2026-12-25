@@ -8,7 +8,7 @@ imagePullSecrets: []
 
 # Secret values do NOT go into the values (the repository is public). They come from a
 # Secret in the cluster (see README). If it is missing, the pod starts anyway.
-# Possible keys: LLM_API_KEY, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY
+# Possible keys: LLM_API_KEY, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, DOCSI_API_KEY
 secrets:
   existingSecret: bloodhound-secrets
 
@@ -34,6 +34,11 @@ llm:
 # Langfuse tracing of the LLM calls (optional). Active once baseUrl is set and
 # LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY are in the Secret. Self-hosted instance only.
 langfuse:
+  baseUrl: ""
+
+# docsi server that receives chosen meeting results, e.g. http://docsi.docsi.svc:8770
+# Empty = off. The key goes into the Secret (DOCSI_API_KEY).
+docsi:
   baseUrl: ""
 
 # Browser-facing API URL for document links, not the in-pod API address.
