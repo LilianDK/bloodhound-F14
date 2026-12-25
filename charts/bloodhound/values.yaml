@@ -26,6 +26,11 @@ llm:
   # Certificate of the LLM server. false = accept any certificate (self-signed or internal CA).
   # Better: leave this true and trust the internal CA with caConfigMap.
   verifyTls: true
+  # Tokens the model reads at once; longer documents are read in parts. bloodhound sets it itself
+  # with provider ollama, otherwise enter the value of the server.
+  context: 8192
+  # Language of the results, e.g. German. Empty = the language of the document.
+  resultLanguage: ""
   # ConfigMap with the PEM certificate(s) of the internal CA under the key caKey. When set, the
   # app trusts only these certificates for its LLM connection.
   caConfigMap: ""

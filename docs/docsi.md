@@ -59,7 +59,7 @@ bloodhound remembers the last list, so results can be chosen while docsi is down
 | Field | Meaning |
 |-------|---------|
 | `term` | `decision`, `requirement`, `assumption`, `issue` or `risk`; never `action_item` |
-| `text` | the result, worded by the LLM (English) |
+| `text` | the result, worded by the LLM in the language of the minutes (or `RESULT_LANGUAGE`) |
 | `quote` | passage of the minutes, in the original language; can be empty |
 | `warning` | explanation of the conflicts bloodhound found for this result; usually empty |
 | `current` | ids of all results the meeting has now, also those not sent |

@@ -39,6 +39,12 @@ concerned. Results of different projects are never compared. Every LLM call asks
 for JSON that matches a schema (temperature 0), so answers can be parsed reliably. Each
 finding carries an `explanation` written by the LLM, shown in the UI.
 
+**Long documents** (`reading.py`): a document that does not fit into `LLM_CONTEXT` is read in
+overlapping parts of at most 8,000 characters. Results found twice in an overlap are merged. If
+the server reports that it cut the prompt or the answer, the part is halved and asked again.
+Whatever stays unread is shown as a percentage in the documents list. Results are written in the
+language of the document (`RESULT_LANGUAGE` overrides it), quotes stay as written.
+
 ## Modules (`src/bloodhound_f14/`)
 
 | Module | Responsibility |
@@ -51,6 +57,7 @@ finding carries an `explanation` written by the LLM, shown in the UI.
 | `extract.py` | document → text; built-in and HTTP extractor |
 | `llm.py` | Client for the local LLM (Ollama or OpenAI-compatible), cloud guard, status |
 | `classify.py` | the LLM steps 3–8 |
+| `reading.py` | long documents: parts, merging, language |
 | `schemas.py` | JSON schemas of the LLM answers |
 | `tracing.py` | optional Langfuse tracing of the LLM calls |
 | `pipeline.py` | runs the steps for a batch of documents |

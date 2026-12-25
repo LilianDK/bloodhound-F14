@@ -105,6 +105,7 @@ def test_classifier_works_with_openai_compatible_server(clean_env, server):
     assert sent["path"] == "/v1/chat/completions"
     assert sent["body"]["model"] == "qwen3:8b" and sent["body"]["temperature"] == 0
     assert sent["body"]["response_format"]["type"] == "json_schema"
+    assert sent["body"]["reasoning_effort"] == "none"
 
 
 def test_fallback_to_json_mode_and_fences(clean_env):
@@ -117,6 +118,7 @@ def test_fallback_to_json_mode_and_fences(clean_env):
         assert json.loads(answer.message.content) == {"topics": ["Budget"]}
         retry = s.requests[-1]["body"]
         assert retry["response_format"] == {"type": "json_object"}
+        assert "reasoning_effort" not in retry
         assert "JSON schema" in retry["messages"][-1]["content"]
     finally:
         s.close()
@@ -191,3 +193,18 @@ def test_unknown_provider(clean_env):
     clean_env.setenv("LLM_PROVIDER", "copilot")
     with pytest.raises(ValueError, match="Unknown LLM_PROVIDER"):
         llm_client()
+
+
+def test_ollama_does_not_think_first(clean_env, monkeypatch):
+    """Thinking would use up the room for the answer."""
+    import ollama
+
+    seen = {}
+    monkeypatch.setattr(ollama.Client, "chat", lambda self, **kwargs: seen.update(kwargs))
+    llm_client().chat(model="m", messages=[], format=None, options={})
+    assert seen["think"] is False
+
+
+def test_openai_answer_says_how_much_was_read(clean_env, server):
+    answer = OpenAICompatibleClient(server.url).chat("m", [{"role": "user", "content": "x"}])
+    assert (answer.done_reason, answer.prompt_eval_count) == (None, None)  # not told: no guess

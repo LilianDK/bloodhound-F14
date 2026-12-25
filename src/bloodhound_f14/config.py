@@ -11,6 +11,8 @@ docker-compose.yml, which in turn reads an optional `.env` file next to it (see 
 | LLM_MODEL (or OLLAMA_MODEL)  | llama3.1                   | API, UI  | model used for every LLM step   |
 | LLM_API_KEY                  | (empty)                    | API, UI  | only if the local server wants a key |
 | LLM_VERIFY_TLS               | true                       | API, UI  | false = accept any certificate of the LLM server |
+| LLM_CONTEXT                  | 8192                       | API      | tokens the model reads at once  |
+| RESULT_LANGUAGE              | (empty = like the document)| API      | e.g. `German` or `English`      |
 | SSL_CERT_FILE                | (empty)                    | API, UI  | PEM file with the CA certificates to trust (read by httpx) |
 | BLOODHOUND_EXTRACTOR_URL     | (empty = built-in)         | API      | external text extractor service |
 | DOCSI_URL                    | (empty = off)              | API      | docsi server that receives results |
@@ -41,6 +43,8 @@ class Settings:
     llm_model: str
     llm_api_key: str
     llm_verify_tls: bool
+    llm_context: int  # tokens
+    result_language: str  # "" means: the language of the document
     extractor_url: str  # "" means: use the built-in HTML extractor (bloodhound_f14.extract)
     docsi_url: str  # "" means: sending results to docsi is off
     docsi_api_key: str
@@ -68,6 +72,8 @@ def settings() -> Settings:
         llm_model=_env("LLM_MODEL", _env("OLLAMA_MODEL", "llama3.1")),
         llm_api_key=_env("LLM_API_KEY", ""),
         llm_verify_tls=_env("LLM_VERIFY_TLS", "true").lower() not in ("0", "false", "no", "off"),
+        llm_context=max(4096, int(_env("LLM_CONTEXT", "8192"))),
+        result_language=_env("RESULT_LANGUAGE", ""),
         extractor_url=_env("BLOODHOUND_EXTRACTOR_URL", "").rstrip("/"),
         docsi_url=_env("DOCSI_URL", "").rstrip("/"),
         docsi_api_key=_env("DOCSI_API_KEY", ""),

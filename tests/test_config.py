@@ -80,3 +80,12 @@ def test_llm_status_with_fake_client(monkeypatch):
 
     down = llm_status(SimpleNamespace(list=boom))
     assert not down.reachable and "refused" in down.error
+
+
+def test_context_and_language(monkeypatch):
+    monkeypatch.delenv("LLM_CONTEXT", raising=False)
+    monkeypatch.delenv("RESULT_LANGUAGE", raising=False)
+    assert (settings().llm_context, settings().result_language) == (8192, "")
+    monkeypatch.setenv("LLM_CONTEXT", "16384")
+    monkeypatch.setenv("RESULT_LANGUAGE", "German")
+    assert (settings().llm_context, settings().result_language) == (16384, "German")

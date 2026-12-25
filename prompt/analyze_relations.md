@@ -23,6 +23,6 @@ Rules:
 - Only report clear cases. If unsure, leave it out. An empty list is a valid answer.
 - Reference item ids from the list above, oldest first.
 - Ignore links between items of the same topic; those are checked separately.
-- explanation: always required. One or two sentences in English that explain WHY the
+- explanation: always required. One or two sentences in {{language}} that explain WHY the
   results are linked: what causes or depends on what, or what exactly contradicts or repeats.
   Name the results in your own words; the reader sees this text on the timeline.

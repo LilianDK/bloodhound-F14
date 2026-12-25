@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from functools import partial
 from types import SimpleNamespace
 from typing import Any
 from urllib.parse import urlparse
@@ -92,8 +93,10 @@ class OpenAICompatibleClient:
         self, model: str, messages: list[dict[str, str]], *, format: Any = None, options: Any = None
     ):
         """Like `ollama.Client.chat`: `format` is a JSON schema, the answer is in
-        `response.message.content`."""
-        body: dict[str, Any] = {"model": model, "messages": messages}
+        `response.message.content`. The size of the context is set on the server, this API has
+        no option for it."""
+        # Models that think first would use up the room for the answer.
+        body: dict[str, Any] = {"model": model, "messages": messages, "reasoning_effort": "none"}
         if options and "temperature" in options:
             body["temperature"] = options["temperature"]
         if format is not None:
@@ -103,6 +106,9 @@ class OpenAICompatibleClient:
             }
         url = f"{self.base_url}/chat/completions"
         response = self.http.post(url, json=body)
+        if response.status_code in (400, 422):  # some servers do not know this field
+            del body["reasoning_effort"]
+            response = self.http.post(url, json=body)
         if response.status_code in (400, 422) and format is not None:
             # Some servers do not support JSON schemas: fall back to plain JSON mode and put
             # the schema into the prompt.
@@ -113,8 +119,13 @@ class OpenAICompatibleClient:
             body["response_format"] = {"type": "json_object"}
             response = self.http.post(url, json=body)
         response.raise_for_status()
-        content = response.json()["choices"][0]["message"]["content"] or ""
-        return SimpleNamespace(message=SimpleNamespace(content=_strip_fences(content)))
+        answer = response.json()
+        choice = answer["choices"][0]
+        return SimpleNamespace(
+            message=SimpleNamespace(content=_strip_fences(choice["message"]["content"] or "")),
+            done_reason=choice.get("finish_reason"),
+            prompt_eval_count=(answer.get("usage") or {}).get("prompt_tokens"),
+        )
 
     def list(self) -> dict[str, list[dict[str, str]]]:
         """Like `ollama.Client.list`: the models the server offers."""
@@ -144,12 +155,15 @@ def llm_client(timeout: float | None = None):
         return OpenAICompatibleClient(cfg.llm_url, cfg.llm_api_key, timeout, cfg.llm_verify_tls)
     import ollama
 
-    return ollama.Client(
+    client = ollama.Client(
         host=cfg.llm_url,
         timeout=timeout,
         headers=_auth_headers(cfg.llm_api_key),
         verify=cfg.llm_verify_tls,
     )
+    # Models that think first would use up the room for the answer.
+    client.chat = partial(client.chat, think=False)
+    return client
 
 
 @dataclass(frozen=True)

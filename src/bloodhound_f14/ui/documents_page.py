@@ -169,6 +169,12 @@ def documents_page() -> None:
         st.info("No documents processed yet.")
         return
     st.html(documents_html(docs))
+    for d in docs:
+        if d.unread:
+            st.warning(
+                f"The model could not read about {d.unread} % of {d.name}. Results may be missing. "
+                "Split the document or raise LLM_CONTEXT, then upload it again."
+            )
     st.caption(f"{len(docs)} documents. Click a name to open the original.")
 
     st.subheader("Manage a document")

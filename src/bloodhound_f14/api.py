@@ -70,6 +70,7 @@ class ClassificationResult(BaseModel):
     situation: list[str] = []
     complication: list[str] = []
     solution: list[str] = []
+    unread: int = 0  # percent of the text the model could not read
 
 
 class ClassifyRequest(BaseModel):
