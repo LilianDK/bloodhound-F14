@@ -75,6 +75,8 @@ All settings are environment variables (in Docker: the `.env` file). Defaults wo
 | `LLM_URL` | `http://localhost:11434` (`ollama`), `http://localhost:1234/v1` (`openai`) | where the local LLM server runs (old name `OLLAMA_HOST` still works; Docker: the bundled Ollama) |
 | `LLM_API_KEY` | *(empty)* | only if your local server wants a key |
 | `LLM_VERIFY_TLS` | `true` | `false` accepts any certificate of the LLM server; better: trust the internal CA with `SSL_CERT_FILE` |
+| `LLM_CONTEXT` | `8192` | tokens the model reads at once. Longer documents are read in overlapping parts. With `ollama` bloodhound sets it itself, for `openai` enter the value of the server |
+| `RESULT_LANGUAGE` | *(empty)* | language of the results, e.g. `German`. Empty = the language of the document. Quotes always stay as written |
 | `SSL_CERT_FILE` | *(empty)* | PEM file with the CA certificates to trust, for an LLM server with a certificate from an internal CA |
 | `BLOODHOUND_EXTRACTOR_URL` | *(empty = built-in)* | external text extractor service |
 | `DOCSI_URL` | *(empty = off)* | docsi server that receives chosen results |

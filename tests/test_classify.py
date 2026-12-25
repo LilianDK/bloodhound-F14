@@ -92,7 +92,7 @@ def test_no_item_extraction_for_non_meeting():
 
 def test_items_fall_back_to_given_date():
     fake = FakeOllama({"meeting_date": None, "items": [{"type": "issue", "text": "Server down"}]})
-    meeting_date, items = Classifier(client=fake, prompt_dir=ROOT / "prompt").extract_items(
+    meeting_date, items, _ = Classifier(client=fake, prompt_dir=ROOT / "prompt").extract_items(
         "x", "page.html", fallback_date=date(2026, 1, 2)
     )
     assert meeting_date is None
@@ -154,3 +154,118 @@ def test_analyze_relations_links_topics():
     assert [(f.kind, f.topic, f.cross_topic) for f in findings] == [
         ("relation", "Budget ↔ Frontend", True)
     ]
+
+
+# ---- long documents --------------------------------------------------------------------------
+class Reader:
+    """A model that returns every line starting with "Beschluss" and has a real context limit."""
+
+    def __init__(self, context: int, chars_per_token: float = 3.5):
+        self.context, self.chars_per_token = context, chars_per_token
+        self.prompts: list[str] = []
+        self.options: list[dict] = []
+
+    def chat(self, model, messages, *, format, options):
+        prompt = messages[0]["content"]
+        self.prompts.append(prompt)
+        self.options.append(options)
+        prompt = prompt[: int(self.context * self.chars_per_token)]
+        needs = format["required"]
+        if "topics" in needs:
+            answer = {"topics": ["Betrieb"]}
+        elif "reason" in needs:
+            answer = {"is_meeting_documentation": True, "confidence": 1, "reason": "Protokoll"}
+        elif "items" in needs:
+            lines = prompt.split("Meeting documentation:\n")[-1].splitlines()
+            answer = {
+                "meeting_date": "2026-11-20" if "20.11.2026" in prompt else None,
+                "items": [
+                    {"type": "decision", "text": x, "topic": "Betrieb", "quote": x}
+                    for x in lines
+                    if x.startswith("Beschluss") and x.endswith(".")
+                ],
+            }
+        else:
+            answer = {"situation": ["S"], "complication": [], "solution": []}
+        return SimpleNamespace(
+            message=SimpleNamespace(content=json.dumps(answer)),
+            done_reason="stop",
+            prompt_eval_count=int(len(prompt) / self.chars_per_token),
+        )
+
+
+def _minutes(decisions: int) -> str:
+    talk = "Wir haben lange über den Betrieb und die Kosten gesprochen und nicht alles geklärt.\n"
+    lines = [f"Beschluss {n}: Server Nummer {n * 7} wird ersetzt.\n" for n in range(decisions)]
+    return "Protokoll vom 20.11.2026\n" + "".join(talk * 6 + line for line in lines)
+
+
+def _classify(client, text):
+    return Classifier(client=client, prompt_dir=ROOT / "prompt").classify(text)
+
+
+def test_long_minutes_are_read_to_the_end():
+    text = _minutes(100)
+    assert len(text) > 50_000
+    model = Reader(8192)
+    c = _classify(model, text)
+    assert [i.text.split(":")[0] for i in c.items] == [f"Beschluss {n}" for n in range(100)]
+    assert {i.date for i in c.items} == {date(2026, 11, 20)}  # known from the first part only
+    assert c.unread == 0
+    assert all(o["num_ctx"] == 8192 for o in model.options)
+    assert any("part 2 of" in p and "2026-11-20" in p for p in model.prompts)
+
+
+def test_smaller_server_than_configured_is_noticed():
+    c = _classify(Reader(4096), _minutes(60))  # LLM_CONTEXT is 8192
+    assert len(c.items) == 60
+    assert c.unread == 0
+
+
+def test_unread_text_is_reported():
+    class Broken(Reader):
+        def chat(self, model, messages, *, format, options):
+            response = super().chat(model, messages, format=format, options=options)
+            if "Beschluss 5:" in messages[0]["content"] and "items" in format["required"]:
+                response.done_reason = "length"
+            return response
+
+    c = _classify(Broken(8192), _minutes(60))
+    assert 0 < c.unread < 20
+    assert 45 < len(c.items) < 60
+
+
+def test_results_follow_the_language_of_the_document(monkeypatch):
+    model = Reader(8192)
+    _classify(model, _minutes(3))
+    assert "sentence in German" in model.prompts[2]
+    monkeypatch.setenv("RESULT_LANGUAGE", "English")
+    model = Reader(8192)
+    _classify(model, _minutes(3))
+    assert "sentence in English" in model.prompts[2]
+
+
+def test_many_results_are_compared_in_blocks():
+    meetings = [Meeting("a.html", "A", date(2026, 1, 5)), Meeting("b.html", "B", date(2026, 2, 5))]
+    items = [
+        Item("decision", f"Entscheidung {n} " + "x" * 150, date(2026, 1, 5), src, "DB")
+        for n in range(80)
+        for src in ("a.html", "b.html")
+    ]
+    seen = set()
+
+    class Pairs:
+        def chat(self, model, messages, *, format, options):
+            assert len(messages[0]["content"]) < 8192 * 3
+            here = [i.id for i in items if f"[{i.id}]" in messages[0]["content"]]
+            seen.update(frozenset((here[0], other)) for other in here[1:])
+            both = [here[0], here[-1]]
+            found = [{"kind": "duplicate", "item_ids": both, "explanation": "Doppelt gesagt"}]
+            return SimpleNamespace(message=SimpleNamespace(content=json.dumps({"findings": found})))
+
+    findings = Classifier(client=Pairs(), prompt_dir=ROOT / "prompt").analyze_topic(
+        "DB", items, meetings
+    )
+    assert findings
+    first = items[0].id
+    assert {frozenset((first, i.id)) for i in items[1:]} <= seen

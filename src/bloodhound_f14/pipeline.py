@@ -139,6 +139,7 @@ def _process_page(page: Path, classifier: Classifier | None, extractor: Extracto
             page,
             "meeting" if c.is_meeting_documentation else "other",
             topics=c.topics,
+            unread=c.unread,
             **{part: getattr(c, part) for part in SCS_PARTS},
         )
     return True

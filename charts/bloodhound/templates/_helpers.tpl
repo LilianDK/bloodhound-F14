@@ -32,6 +32,12 @@ volumeMounts:
   value: {{ .Values.llm.model | quote }}
 - name: LLM_VERIFY_TLS
   value: {{ .Values.llm.verifyTls | quote }}
+- name: LLM_CONTEXT
+  value: {{ .Values.llm.context | quote }}
+{{- with .Values.llm.resultLanguage }}
+- name: RESULT_LANGUAGE
+  value: {{ . | quote }}
+{{- end }}
 {{- if .Values.llm.caConfigMap }}
 - name: SSL_CERT_FILE
   value: {{ printf "/etc/bloodhound-ca/%s" .Values.llm.caKey | quote }}

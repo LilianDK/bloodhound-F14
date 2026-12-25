@@ -26,6 +26,7 @@ class ProcessedDocument:
     situation: tuple[str, ...] = ()
     complication: tuple[str, ...] = ()
     solution: tuple[str, ...] = ()
+    unread: int = 0  # percent of the text the LLM could not read
 
     def to_dict(self) -> dict:
         lists = {key: list(getattr(self, key)) for key in _LIST_FIELDS}
@@ -34,7 +35,13 @@ class ProcessedDocument:
     @classmethod
     def from_dict(cls, d: dict) -> ProcessedDocument:
         lists = {key: tuple(d.get(key, ())) for key in _LIST_FIELDS}
-        return cls(d["name"], datetime.fromisoformat(d["date"]), d["type"], **lists)
+        return cls(
+            d["name"],
+            datetime.fromisoformat(d["date"]),
+            d["type"],
+            unread=d.get("unread", 0),
+            **lists,
+        )
 
 
 def load_processed(path: Path | None = None) -> list[ProcessedDocument]:
@@ -57,6 +64,7 @@ def record_processed(
     situation: Iterable[str] = (),
     complication: Iterable[str] = (),
     solution: Iterable[str] = (),
+    unread: int = 0,
 ) -> ProcessedDocument:
     """Add a document to the registry, replacing an earlier entry with the same name.
     Type defaults to the file extension (e.g. "pdf")."""
@@ -69,6 +77,7 @@ def record_processed(
         situation=tuple(situation),
         complication=tuple(complication),
         solution=tuple(solution),
+        unread=unread,
     )
     others = [d for d in load_processed(path) if d.name != doc.name]
     save_processed([*others, doc], path)

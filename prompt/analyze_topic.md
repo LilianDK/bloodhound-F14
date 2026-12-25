@@ -25,5 +25,5 @@ Rules:
 - Each finding must reference at least two item ids from the list above, oldest first.
 - A later decision that explicitly replaces an earlier one ("we revise ...", "instead of ...")
   is a normal evolution, not an inconsistency.
-- explanation: always required. One or two sentences in English that explain what exactly
+- explanation: always required. One or two sentences in {{language}} that explain what exactly
   conflicts or repeats and why it matters; the reader sees this text on the timeline.
