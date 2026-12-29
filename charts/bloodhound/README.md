@@ -67,6 +67,7 @@ Open http://localhost:8501 (UI) or http://localhost:8000/docs (API).
 |---|---|---|
 | `image` | `docker.io/schiggyldk/bloodhound-f14:0.2.1` | app image |
 | `imagePullSecrets` | `[]` | only for a private registry |
+| `podSecurityContext` | `fsGroup: 65532` | makes the volume writable for the non-root user of the image |
 | `llm.provider` | `ollama` | `ollama` or `openai` (OpenAI-compatible: vLLM, llama.cpp, LocalAI, ...) |
 | `llm.baseUrl` | `http://ollama:11434` | server address; for `openai` including `/v1` |
 | `llm.model` | `llama3.1` | model name as the server lists it |
@@ -96,6 +97,11 @@ That old revision only knows `OLLAMA_HOST`/`OLLAMA_MODEL`, so it works with Olla
 API and UI share a single pod and a volume for `input/`, `data/` and `output/`.
 Prompts and definitions come from the image. Keep the single replica and Recreate
 strategy: the app stores its state in local files. Demo seeding is disabled.
+
+**Non-root image:** images after 0.2.1 run as user 65532 without a shell (`kubectl exec ... sh`
+does not work, use `kubectl debug`). `fsGroup` gives this user access to the volume. If your
+storage does not support `fsGroup` (e.g. some NFS or hostPath volumes), change the owner of the
+files to 65532 yourself.
 
 **Storage lifecycle:** uninstalling deletes a chart-created PVC and may delete its
 backing volume. For data that must outlive the release, back it up and install with

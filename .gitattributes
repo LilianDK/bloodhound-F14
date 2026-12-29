@@ -1,1 +1,2 @@
 *.sh text eol=lf
+docker/start-ui.py text eol=lf

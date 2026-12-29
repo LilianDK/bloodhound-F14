@@ -1,3 +1,4 @@
+# Once, before the first start:  docker login dhi.io   (Docker Hardened Images, free account)
 # Start everything:   docker compose up --build
 # Own local LLM:      set LLM_PROVIDER / LLM_URL / LLM_MODEL in .env, then
 #                     docker compose up --build api ui      (starts no Ollama container)
@@ -11,6 +12,7 @@
 #   LLM_MODEL                  which LLM to use (default llama3.1)
 #   LLM_PROVIDER               ollama (default) or openai (LM Studio, llama.cpp, vLLM, ...)
 #   LLM_URL                    your own local LLM server (default: the ollama container below)
+#   APP_USER                   Linux only: owner of the project folders, see README
 #   BLOODHOUND_EXTRACTOR_URL   another text extractor service (default: built-in)
 
 x-project-volumes: &project-volumes
@@ -22,11 +24,11 @@ x-project-volumes: &project-volumes
 
 services:
   ollama:
-    image: ollama/ollama:latest
+    image: dhi.io/ollama:0-debian13
     ports:
       - "11434:11434"
     volumes:
-      - ollama:/root/.ollama
+      - ollama-home:/home/ollama   # owned by the image's non-root user
     healthcheck:
       test: ["CMD", "ollama", "list"]
       interval: 10s
@@ -34,7 +36,7 @@ services:
       retries: 10
 
   ollama-pull:
-    image: ollama/ollama:latest
+    image: dhi.io/ollama:0-debian13
     environment:
       OLLAMA_HOST: http://ollama:11434
     entrypoint: ["ollama", "pull", "${LLM_MODEL:-${OLLAMA_MODEL:-llama3.1}}"]
@@ -45,6 +47,7 @@ services:
 
   api:
     build: .
+    user: ${APP_USER:-65532:65532}
     command: ["bloodhound-f14-api", "--host", "0.0.0.0", "--port", "8000"]
     ports:
       - "8000:8000"
@@ -68,6 +71,7 @@ services:
 
   ui:
     build: .
+    user: ${APP_USER:-65532:65532}
     command: ["start-ui"]
     ports:
       - "8501:8501"
@@ -86,4 +90,4 @@ services:
       - "host.docker.internal:host-gateway"
 
 volumes:
-  ollama:
+  ollama-home:

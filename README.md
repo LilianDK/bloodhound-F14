@@ -31,9 +31,11 @@ Result types (definitions in `definitions/`): `decision`, `assumption`, `risk`,
 
 ## Quick start (Docker)
 
-Requires Docker Desktop.
+Requires Docker Desktop and a free Docker account: the base images are
+[Docker Hardened Images](https://docs.docker.com/dhi/) from `dhi.io`, which need a login.
 
 ```bash
+docker login dhi.io           # once, with your Docker ID
 cp .env.example .env          # optional: choose model, extractor, ...
 docker compose up --build
 ```
@@ -51,6 +53,12 @@ docker compose up --build
 - `input/`, `data/`, `output/`, `prompt/` and `definitions/` are mounted from the project
   folder: prompt and definition changes apply without rebuilding. Delete `data/` to start
   fresh, `SEED_DEMO=0` disables the sample data.
+- The containers run as a non-root user. On Linux without Docker Desktop, set
+  `APP_USER=<uid>:<gid>` in `.env` to the owner of the project folder and create the data
+  folder first (`mkdir -p data output`), otherwise they cannot write there.
+- The bundled Ollama container uses the CPU only. For a GPU, connect your own server (see below).
+- Updating from a version before the hardened images: the model is downloaded again into the new
+  volume `ollama-home`. The old volume `<project>_ollama` can be deleted.
 
 ## Kubernetes
 
@@ -64,7 +72,11 @@ the version in `pyproject.toml` (and `src/bloodhound_f14/__init__.py`), merge, t
 workflow on `main` under **Actions → Docker image → Run workflow**. It pushes
 `schiggyldk/bloodhound-f14:<version>` and `latest` to Docker Hub and attaches a fresh SBOM to
 the run. It needs the repository secret `DOCKERHUB_TOKEN` (Docker Hub access token with write
-access).
+access), which is also the login for the hardened base images on `dhi.io`. Pull requests from
+forks have no access to it, so the workflow is skipped there.
+
+The image has no shell and no package manager and runs as user `nonroot` (65532). Volumes
+mounted to `/app/input`, `/app/data` and `/app/output` must be writable for this user.
 
 ## Configuration
 
@@ -87,6 +99,7 @@ All settings are environment variables (in Docker: the `.env` file). Defaults wo
 | `BLOODHOUND_API_PUBLIC_URL` | = `BLOODHOUND_API_URL` | how your browser reaches the API (links to originals) |
 | `BLOODHOUND_ROOT` | current folder | project folder with `input/`, `data/`, ... |
 | `SEED_DEMO` | `1` | Docker only: sample data on first start |
+| `APP_USER` | `65532:65532` | Docker Compose only: user and group the app containers run as |
 
 ### Connecting your own local LLM
 
@@ -238,7 +251,7 @@ ruff check . && ruff format --check .
 
 [`sbom/bloodhound-f14.cdx.json`](sbom/bloodhound-f14.cdx.json) lists every Python package of the
 Docker image with version, license and dependencies (CycloneDX 1.6, JSON). It does not cover the
-Debian packages of the base image `python:3.12-slim` or the separate Ollama container.
+Debian packages of the base image `dhi.io/python:3.12-debian13` or the separate Ollama container.
 
 Dependencies are not pinned, so an image built later can contain newer versions. Update the file
 with every release (needs [uv](https://docs.astral.sh/uv/)); the Docker image workflow also
