@@ -6,6 +6,11 @@ imagePullPolicy: IfNotPresent
 # Only for a private registry, e.g. [{name: registry-access}]
 imagePullSecrets: []
 
+# The image runs as non-root user 65532 (images up to 0.2.1: root). fsGroup makes the volume
+# writable for it, including files an older image wrote as root.
+podSecurityContext:
+  fsGroup: 65532
+
 # Secret values do NOT go into the values (the repository is public). They come from a
 # Secret in the cluster (see README). If it is missing, the pod starts anyway.
 # Possible keys: LLM_API_KEY, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, DOCSI_API_KEY

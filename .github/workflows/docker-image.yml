@@ -1,10 +1,12 @@
 # Builds the Docker image (linux/amd64), starts it and checks UI and API, then pushes it to
 # Docker Hub as <version from pyproject.toml> and latest.
 #
-# - Pull request: build and check only, nothing is pushed.
+# - Pull request: build and check only, nothing is pushed. Skipped for pull requests from forks:
+#   the base images (Docker Hardened Images, dhi.io) need a login and forks get no secrets.
 # - Push to Docker Hub: Actions -> "Docker image" -> "Run workflow" (branch main).
-#   Needs the repository secret DOCKERHUB_TOKEN (Docker Hub access token with write access
-#   for schiggyldk). An existing version tag is not overwritten unless "overwrite" is ticked.
+#   An existing version tag is not overwritten unless "overwrite" is ticked.
+# - Both need the repository secret DOCKERHUB_TOKEN (Docker Hub access token of schiggyldk with
+#   write access). It is also the login for dhi.io.
 name: Docker image
 
 on:
@@ -39,6 +41,9 @@ env:
 
 jobs:
   image:
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -51,6 +56,13 @@ jobs:
           test -n "$version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Version: $version"
+
+      - name: Log in to dhi.io (base images)
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          test -n "$DOCKERHUB_TOKEN" || { echo "Secret DOCKERHUB_TOKEN is missing"; exit 1; }
+          echo "$DOCKERHUB_TOKEN" | docker login dhi.io -u "$DOCKERHUB_USER" --password-stdin
 
       - name: Build (linux/amd64)
         run: docker build --platform linux/amd64 -t "$IMAGE:${{ steps.version.outputs.version }}" .
