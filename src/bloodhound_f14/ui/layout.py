@@ -90,6 +90,22 @@ def sidebar(views: list[str]) -> str:
     return view
 
 
+# Shown on every view, in German on purpose. Remove banner() once the user tests are over.
+BANNER_TEXT = (
+    "DIES IST EIN PROTOTYP UND KEINE VOLLWERTIGE ANWENDUNG. "
+    "GEGENWÄRTIG FÜHREN WIR GERADE NUTZERZENTRIERTE TESTS DURCH."
+)
+
+
+def banner() -> None:
+    """Amber prototype notice at the top of every view."""
+    st.markdown(
+        f'<div class="bh-banner" role="note" lang="de" style="background:{theme.AMBER};color:{theme.BLACK};'
+        f'margin-bottom:0.75rem;padding:6px 16px;font-size:0.85rem;font-weight:700;line-height:1.4;text-align:center">{BANNER_TEXT}</div>',
+        unsafe_allow_html=True,
+    )
+
+
 INTRO_TEXT = (
     "bloodhound helps you keep track of meeting results. It reads meeting minutes and finds what was "
     "decided, assumed, risked, required, assigned and left open. It sorts the results into topics and shows "
