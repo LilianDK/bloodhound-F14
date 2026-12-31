@@ -19,6 +19,8 @@ TEAL = "#0E8FB5"
 ICE = "#B9E4FB"  # muted text, light accents
 ICE_LIGHT = "#E8F5FD"  # light mode: cards, secondary background
 WHITE = "#FFFFFF"  # text
+AMBER = "#FFD54A"  # prototype banner
+BLACK = "#1A1A1A"  # text on amber
 
 
 def rgba(hex_color: str, alpha: float) -> str:

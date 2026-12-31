@@ -407,3 +407,13 @@ def test_projects_page_creates_and_moves(data, monkeypatch):
     at.text_input[0].set_value("shop")  # the reason of a refusal is shown
     next(b for b in at.button if b.label == "Create").click().run()
     assert "already a project" in at.error[0].value
+
+
+def test_prototype_banner_on_every_view(data):
+    at = AppTest.from_file(UI).run()
+    for view in at.sidebar.radio[0].options:
+        at.sidebar.radio[0].set_value(view).run()
+        assert not at.exception
+        assert any(
+            "DIES IST EIN PROTOTYP UND KEINE VOLLWERTIGE ANWENDUNG." in m.value for m in at.markdown
+        ), view
