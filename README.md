@@ -60,6 +60,18 @@ docker compose up --build
 - Updating from a version before the hardened images: the model is downloaded again into the new
   volume `ollama-home`. The old volume `<project>_ollama` can be deleted.
 
+## Languages
+
+The interface is available in English and German. The button **DE** or **EN** in the sidebar
+switches it. The choice is part of the address (`?lang=de`), so it survives a reload and can be
+bookmarked. English is the language in the code; the
+German texts are in `src/bloodhound_f14/ui/german.py`, and `tests/test_language.py` fails if one
+is missing.
+
+Only the interface changes: menus, labels, hints, messages and dates. Protocols, results and
+findings stay in the language they were written in. `RESULT_LANGUAGE` sets the language of new
+results (see [Configuration](#configuration)).
+
 ## Kubernetes
 
 Deploy the API and UI with the [Bloodhound Helm chart](charts/bloodhound/README.md).

@@ -62,7 +62,7 @@
     const f = data.findings[index];
     const color = data.colors[f.kind];
     const { d, labelX, labelY } = curve(a, b);
-    const title = svgElement("title", {}, f.explanation + " (click for details)");
+    const title = svgElement("title", {}, f.explanation + ` (${data.texts["click for details"]})`);
     const line = svgElement("path", {
       d, fill: "none", stroke: color, "stroke-width": "2.5",
       "stroke-dasharray": DASHES[f.kind], "marker-end": `url(#arrow-${f.kind})`,
@@ -156,7 +156,7 @@
 
   // Show the popup at a position on the page, moved left if it would leave the page.
   function openPopup(content, left, top) {
-    pop.innerHTML = `<button class="close" aria-label="Close">×</button>` + content;
+    pop.innerHTML = `<button class="close" aria-label="${data.texts["Close"]}">×</button>` + content;
     pop.style.display = "block";
     const maxLeft = document.documentElement.scrollWidth - pop.offsetWidth - 10;
     pop.style.left = Math.max(10, Math.min(left, maxLeft)) + "px";
@@ -173,7 +173,7 @@
     const source = d.url ? `<a href="${esc(d.url)}" target="_blank">${esc(d.source)} ↗</a>`
                          : esc(d.source);
     const quote = d.quote ? `<blockquote>“${esc(d.quote)}”</blockquote>`
-                          : `<div class="meta"><i>No source passage recorded.</i></div>`;
+                          : `<div class="meta"><i>${data.texts["No source passage recorded."]}</i></div>`;
     const findings = d.findings.map((f) =>
       `<p class="f"><b style="color:${data.colors[f.kind]}">${esc(data.labels[f.kind])}</b> `
       + `(${esc(f.topic)}): ${esc(f.text)}</p>`).join("");
@@ -181,8 +181,8 @@
     openPopup(
       heading(d.term, d.color, d.topic)
       + `<div class="text">${esc(d.text)}</div>`
-      + `<div class="meta">Meeting: <b>${esc(d.meeting)}</b>, ${esc(d.date)}<br>`
-      + `Document: ${source}</div>` + quote + findings,
+      + `<div class="meta">${data.texts["Meeting"]}: <b>${esc(d.meeting)}</b>, ${esc(d.date)}<br>`
+      + `${data.texts["Document"]}: ${source}</div>` + quote + findings,
       r.right + 10 + window.scrollX, r.top + window.scrollY);
   }
 
@@ -194,8 +194,8 @@
       + `<div class="meta">${esc(d.meeting)}, ${esc(d.date)}</div></li>`).join("");
     openPopup(
       heading(data.labels[f.kind], data.colors[f.kind], f.topic)
-      + `<div class="why">Explanation by the LLM</div>`
-      + `<div class="text">${esc(f.explanation || "No explanation given.")}</div>`
+      + `<div class="why">${data.texts["Explanation by the LLM"]}</div>`
+      + `<div class="text">${esc(f.explanation || data.texts["No explanation given."])}</div>`
       + `<ul class="linked">${rows}</ul>`,
       event.pageX + 12, event.pageY - 20);
   }

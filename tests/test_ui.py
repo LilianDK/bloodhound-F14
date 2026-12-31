@@ -415,5 +415,5 @@ def test_prototype_banner_on_every_view(data):
         at.sidebar.radio[0].set_value(view).run()
         assert not at.exception
         assert any(
-            "DIES IST EIN PROTOTYP UND KEINE VOLLWERTIGE ANWENDUNG." in m.value for m in at.markdown
+            "THIS IS A PROTOTYPE AND NOT A FULL APPLICATION." in m.value for m in at.markdown
         ), view

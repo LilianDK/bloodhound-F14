@@ -13,6 +13,7 @@ from bloodhound_f14.projects import (
     document_projects,
     load_projects,
 )
+from bloodhound_f14.ui.language import t
 
 _KEY = "project"
 _NEXT = "project_next"  # chosen by a page, applied before the selectbox is drawn again
@@ -23,11 +24,11 @@ def project_select() -> None:
     names = {p.id: p.name for p in load_projects()}
     owner = document_projects()
     if not names or any(d.name not in owner for d in load_processed()):
-        names[NO_PROJECT] = NO_PROJECT_NAME
+        names[NO_PROJECT] = t(NO_PROJECT_NAME)
     wanted = st.session_state.pop(_NEXT, st.session_state.get(_KEY))
     # Setting the value again on every run keeps the choice when the list of projects changes.
     st.session_state[_KEY] = wanted if wanted in names else next(iter(names))
-    st.sidebar.selectbox("Project", list(names), format_func=names.get, key=_KEY)
+    st.sidebar.selectbox(t("Project"), list(names), format_func=names.get, key=_KEY)
 
 
 def choose(project_id: str) -> None:
@@ -48,7 +49,7 @@ def project() -> Project | None:
 def project_name() -> str:
     """Name of the chosen project."""
     chosen = project()
-    return chosen.name if chosen else NO_PROJECT_NAME
+    return chosen.name if chosen else t(NO_PROJECT_NAME)
 
 
 def key(name: str) -> str:

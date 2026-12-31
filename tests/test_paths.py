@@ -17,7 +17,7 @@ PROJECT_DEFINITIONS = Path(__file__).resolve().parents[1] / "definitions"
 
 
 def test_version():
-    assert __version__ == "0.2.2"
+    assert __version__ == "0.3.0"
 
 
 def test_list_inputs(tmp_path: Path):

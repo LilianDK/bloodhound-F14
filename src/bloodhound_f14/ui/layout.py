@@ -9,6 +9,7 @@ from bloodhound_f14.config import settings
 from bloodhound_f14.llm import PROVIDERS
 from bloodhound_f14.logo import logo_data_uri, pose_data_uri
 from bloodhound_f14.ui import scope
+from bloodhound_f14.ui.language import language_button, t
 
 SIDEBAR_BLUE = theme.NAVY_DEEP
 SIDEBAR_CSS = f"""
@@ -84,24 +85,24 @@ def sidebar(views: list[str]) -> str:
     st.markdown(SIDEBAR_CSS, unsafe_allow_html=True)
     st.sidebar.markdown(LOGO_CSS + logo_html(), unsafe_allow_html=True)
     scope.project_select()
-    view = st.sidebar.radio("View", views)
+    view = st.sidebar.radio(t("View"), views, format_func=t, key="view")
     st.sidebar.divider()
-    st.sidebar.toggle("Dark mode", value=True, key="dark_mode")
+    st.sidebar.toggle(t("Dark mode"), value=True, key="dark_mode")
+    language_button()
     return view
 
 
-# Shown on every view, in German on purpose. Remove banner() once the user tests are over.
+# Shown on every view. Remove banner() once the user tests are over.
 BANNER_TEXT = (
-    "DIES IST EIN PROTOTYP UND KEINE VOLLWERTIGE ANWENDUNG. "
-    "GEGENWÄRTIG FÜHREN WIR GERADE NUTZERZENTRIERTE TESTS DURCH."
+    "THIS IS A PROTOTYPE AND NOT A FULL APPLICATION. WE ARE CURRENTLY RUNNING USER-CENTRED TESTS."
 )
 
 
 def banner() -> None:
     """Amber prototype notice at the top of every view."""
     st.markdown(
-        f'<div class="bh-banner" role="note" lang="de" style="background:{theme.AMBER};color:{theme.BLACK};'
-        f'margin-bottom:0.75rem;padding:6px 16px;font-size:0.85rem;font-weight:700;line-height:1.4;text-align:center">{BANNER_TEXT}</div>',
+        f'<div class="bh-banner" role="note" style="background:{theme.AMBER};color:{theme.BLACK};'
+        f'margin-bottom:0.75rem;padding:6px 16px;font-size:0.85rem;font-weight:700;line-height:1.4;text-align:center">{t(BANNER_TEXT)}</div>',
         unsafe_allow_html=True,
     )
 
@@ -122,7 +123,7 @@ def intro() -> None:
     """Short description above every view: purpose, how it works, prototype, local LLM, no public cloud."""
     cfg = settings()
     backend = PROVIDERS.get(cfg.llm_provider, cfg.llm_provider)
-    text = INTRO_TEXT.format(model=cfg.llm_model, backend=backend, host=cfg.llm_url)
+    text = t(INTRO_TEXT, model=cfg.llm_model, backend=backend, host=cfg.llm_url)
     color = theme.STEEL if is_dark() else theme.STEEL_DARK
     st.markdown(
         f'<p class="bh-intro" style="color:{color};font-size:0.85rem;line-height:1.5;margin:0 0 0.5rem 0">'
