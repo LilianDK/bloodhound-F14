@@ -21,6 +21,7 @@ from bloodhound_f14.ui.api_client import (
 )
 from bloodhound_f14.ui.findings import plain
 from bloodhound_f14.ui.language import message, t
+from bloodhound_f14.ui.protocol_view import show_protocol
 
 DOC_COLUMNS = ("Document name", "Date", "Type", "Topics", "Situation", "Complication", "Solution")
 EMPTY_CELL = '<span class="bh-empty">–</span>'
@@ -141,6 +142,7 @@ def _original(name: str) -> None:
         return
     content = path.read_bytes()
     st.caption(name)
+    show_protocol(name, content)
     st.iframe(content.decode("utf-8", errors="replace"), height=600)
     st.download_button(t("Download"), content, file_name=name)
 

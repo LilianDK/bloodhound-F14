@@ -68,6 +68,7 @@ language of the document (`RESULT_LANGUAGE` overrides it), quotes stay as writte
 | `docsi.py` | sends chosen results to docsi |
 | `transfers.py` | what was sent to docsi and what is still open |
 | `protocol.py` | template and HTML for protocols written in the UI |
+| `translations.py` | these protocols in German and English (rules: `bilingual.py`, storage: `bilingual_texts.py`) |
 | `api.py` | FastAPI endpoints (thin layer over the modules above) |
 | `timeline_svg.py` | the timeline graphic: SVG and the HTML page around it |
 | `timeline_layout.py` | positions of months, lanes and boxes |
@@ -90,6 +91,7 @@ language of the document (`RESULT_LANGUAGE` overrides it), quotes stay as writte
 | `transfers.json` | results sent to docsi: result, project, sent or open, time, error |
 | `projects.json` | projects: name, linked docsi project, names of their documents |
 | `docsi_projects.json` | the docsi projects listed last |
+| `translations.db` | protocols written in the UI: the other language and the lineage of each translation |
 | `store/` | the original files |
 
 Item ids are stable hashes of source, type and text, so re-processing a document replaces

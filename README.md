@@ -68,9 +68,37 @@ bookmarked. English is the language in the code; the
 German texts are in `src/bloodhound_f14/ui/german.py`, and `tests/test_language.py` fails if one
 is missing.
 
-Only the interface changes: menus, labels, hints, messages and dates. Protocols, results and
-findings stay in the language they were written in. `RESULT_LANGUAGE` sets the language of new
-results (see [Configuration](#configuration)).
+The button changes menus, labels, hints, messages and dates. Results and findings stay in the
+language they were written in. `RESULT_LANGUAGE` sets the language of new results
+(see [Configuration](#configuration)).
+
+### Translation of protocols
+
+Protocols written under "New meeting" are available in German and English, and both languages have
+equal rank. The language of the interface while writing is the source. The connected LLM
+translates the text in the background. A translation never starts another one.
+
+- **Reading:** "Documents", choose the protocol, "Open". The translation is shown above the
+  original if the interface is in the other language.
+- **Original:** the stored document and the analysis always keep the text as it was written. To
+  change a protocol, upload the changed file under the same name. New text is then translated
+  again.
+- **Not translated:** uploaded documents, titles, dates, participants, names of projects and
+  topics, entries of fewer than three words, and everything the LLM wrote (results, findings,
+  summaries). Protocols from versions before 0.4.0 do not say which language they are in and
+  count as uploaded documents.
+- **Without a model:** the protocol is saved, and the page says "Translation pending". The API
+  tries again after every upload and every 5 minutes.
+- **Check:** an answer that is empty, far too long or short, or that has lost a number is
+  rejected. The translation then stays pending until the next restart.
+- **Lineage:** `data/translations.db` records source, translation, direction, time, model and
+  prompt version of every translation. The page shows the list under "Translations", the API under
+  `GET /documents/{name}/protocol`. bloodhound has no login, so no person is recorded. The log of
+  the API contains direction, model and prompt version, but neither texts nor names. Deleting a
+  document deletes its translations as well.
+
+The rules and the prompt are in `src/bloodhound_f14/bilingual.py`, the storage is in
+`bilingual_texts.py`, and `translations.py` connects both to the protocols.
 
 ## Kubernetes
 
@@ -203,6 +231,7 @@ prompts via placeholders (see below). Architecture, modules and data files:
 | POST | `/confluence/process` | process all of them (`?classify=false`: extract only) |
 | POST | `/documents` | upload files (`files`), store and process them (optional: `?project=<id>`) |
 | GET | `/documents/{name}/original` | the stored original |
+| GET | `/documents/{name}/protocol` | a protocol written in the UI in the language of the header `X-Language` (`de`, `en`), with the lineage of its translations |
 | DELETE | `/documents/{name}` | delete a document with its results and findings |
 | POST | `/analyze` | re-run the analysis over all results |
 | GET | `/findings` | conflicts, repeats and relations from the last analysis |

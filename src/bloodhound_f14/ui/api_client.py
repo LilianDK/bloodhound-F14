@@ -34,15 +34,25 @@ def original_url(name: str) -> str | None:
     return f"{settings().public_api_url}/documents/{quote(name)}/original"
 
 
-def _request_json(method: str, path: str, body: dict | None = None, timeout: float = 60) -> Any:
+def _request_json(
+    method: str, path: str, body: dict | None = None, timeout: float = 60, language: str = ""
+) -> Any:
     request = urllib.request.Request(
         f"{api_url()}{path}",
         data=None if body is None else json.dumps(body).encode(),
         method=method,
-        headers={"Content-Type": "application/json"},
+        headers={
+            "Content-Type": "application/json",
+            **({"X-Language": language} if language else {}),
+        },
     )
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return json.loads(response.read())
+
+
+def protocol(name: str, language: str) -> dict:
+    """A protocol written in the UI: {"source", "blocks", "waiting", "log"}."""
+    return _request_json("GET", f"/documents/{quote(name, safe='')}/protocol", language=language)
 
 
 def delete_via_api(name: str) -> dict:

@@ -13,7 +13,7 @@ from bloodhound_f14.protocol import TEMPLATE, protocol_filename, protocol_html
 from bloodhound_f14.ui import scope
 from bloodhound_f14.ui.documents_page import submit_documents
 from bloodhound_f14.ui.findings import plain, show_findings, show_results
-from bloodhound_f14.ui.language import t
+from bloodhound_f14.ui.language import is_german, t
 
 
 def meeting_page() -> None:
@@ -25,6 +25,12 @@ def meeting_page() -> None:
             "it into topics and result types and checks it against the timeline for conflicts. "
             "It goes to the project: {project}.",
             project=plain(scope.project_name()),
+        )
+    )
+    st.caption(
+        t(
+            "Write in English here. The LLM also translates the protocol into German for reading, "
+            "see Documents. Switch the language first if you want to write in German."
         )
     )
     if result := st.session_state.pop("protocol_result", None):
@@ -52,7 +58,8 @@ def meeting_page() -> None:
 
     existing = {d.name for d in load_processed()}
     name = protocol_filename(title, when, existing)
-    content = protocol_html(title.strip(), when, participants, text).encode("utf-8")
+    language = "de" if is_german() else "en"
+    content = protocol_html(title.strip(), when, participants, text, language).encode("utf-8")
     before = [[f.kind, list(f.item_ids)] for f in load_findings()]
     if submit_documents([(name, content)]) is None:
         return

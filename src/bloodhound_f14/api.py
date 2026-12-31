@@ -8,15 +8,18 @@ The endpoints are a thin layer over `pipeline`, `store` and `classify`.
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import date
 from functools import lru_cache
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, UploadFile
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
-from bloodhound_f14 import __version__, docsi, paths, projects
+from bloodhound_f14 import __version__, docsi, paths, projects, translations
+from bloodhound_f14.bilingual import language
 from bloodhound_f14.classify import Classifier
 from bloodhound_f14.config import settings
 from bloodhound_f14.documents import load_processed
@@ -36,7 +39,16 @@ from bloodhound_f14.projects import Project, UnknownProject
 from bloodhound_f14.store import delete_document, media_type, original_path
 from bloodhound_f14.transfers import DocsiProject
 
-app = FastAPI(title="bloodhound-f14", version=__version__)
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    """Translate protocols in the background while the API runs."""
+    translations.worker.start()
+    yield
+    translations.worker.stop()
+
+
+app = FastAPI(title="bloodhound-f14", version=__version__, lifespan=lifespan)
 
 
 # ---- response models -------------------------------------------------------------------------
@@ -116,6 +128,34 @@ class DeletionResult(BaseModel):
     items: int  # number of results removed
     meetings: int  # number of meetings removed
     findings: int  # number of findings removed
+
+
+class ProtocolBlock(BaseModel):
+    """One heading, list entry or paragraph of a protocol."""
+
+    kind: str  # h2, li or p
+    text: str  # in the requested language, or in the original if not translated yet
+
+
+class Translation(BaseModel):
+    """Lineage of one translation."""
+
+    source: str  # language the text was written in, "de" or "en"
+    de: str  # German version
+    en: str  # English version
+    at: str  # when it was translated (UTC)
+    model: str  # model that translated it
+    prompt_version: str  # version of the prompt
+    hash: str  # fingerprint of the source, also in the server log
+
+
+class ProtocolResult(BaseModel):
+    """A protocol written in the UI, in one of the two languages."""
+
+    source: str  # language it was written in, "de" or "en"
+    blocks: list[ProtocolBlock]  # its text
+    waiting: int  # number of texts without a translation so far
+    log: list[Translation]  # lineage, newest first
 
 
 class LLMResult(BaseModel):
@@ -305,6 +345,7 @@ def upload_documents(
             raise
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+    translations.worker.wake()
     return BatchResult.of(process_pages(pages, classifier if classify else None))
 
 
@@ -317,11 +358,24 @@ def get_original(name: str) -> FileResponse:
     return FileResponse(path, media_type=media_type(name))
 
 
+@app.get("/documents/{name}/protocol", response_model=ProtocolResult)
+def get_protocol(name: str, x_language: Annotated[str | None, Header()] = None) -> ProtocolResult:
+    """A protocol written in the UI in the language of the header `X-Language` (de or en), with
+    the lineage of its translations. 404 for uploaded documents, they are not translated."""
+    path = original_path(name)
+    found = path and translations.of_protocol(name, path.read_bytes(), language(x_language))
+    if not found:
+        raise HTTPException(status_code=404, detail=f"{name} was not written in bloodhound")
+    return ProtocolResult(**found)
+
+
 @app.delete("/documents/{name}", response_model=DeletionResult)
 def remove_document(name: str) -> DeletionResult:
     """Delete a document: its original, its entry in the list and its results on the timeline."""
     try:
-        return DeletionResult(**delete_document(name).__dict__)
+        deletion = delete_document(name)
+        translations.worker.wake()  # removes its translations as well
+        return DeletionResult(**deletion.__dict__)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

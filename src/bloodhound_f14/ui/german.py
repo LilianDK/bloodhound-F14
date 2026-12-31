@@ -273,7 +273,21 @@ GERMAN = {
     "To": "Nach",
     "Move ({n})": "Verschieben ({n})",
     "Moved {n} document(s) to {project}.": "{n} Dokument(e) nach {project} verschoben.",
+    # Protocols in both languages
+    (
+        "Write in English here. The LLM also translates the protocol into German for reading, "
+        "see Documents. Switch the language first if you want to write in German."
+    ): (
+        "Schreiben Sie hier auf Deutsch. Das Sprachmodell übersetzt das Protokoll zum Lesen auch ins Englische, "
+        "siehe Dokumente. Wenn Sie auf Englisch schreiben möchten, schalten Sie zuerst die Sprache um."
+    ),
+    "Translation pending: {n} text(s)": "Übersetzung ausstehend: {n} Text(e)",
+    "**Translation**": "**Übersetzung**",
+    "**Original**": "**Original**",
+    "Translations": "Übersetzungen",
+    "{direction}, {time}, model {model}, prompt version {version}": "{direction}, {time}, Modell {model}, Version der Anweisung {version}",
     # Messages of the API
+    "{name} was not written in bloodhound": "{name} wurde nicht in bloodhound geschrieben",
     "docsi is not reachable ({error})": "docsi ist nicht erreichbar ({error})",
     "docsi refused the key (missing, blocked or not valid for this project)": (
         "docsi hat den Schlüssel abgelehnt (fehlt, gesperrt oder gilt nicht für dieses Projekt)"
