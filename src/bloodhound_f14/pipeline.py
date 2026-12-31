@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 
-from bloodhound_f14 import paths
+from bloodhound_f14 import paths, translations
 from bloodhound_f14.classify import Classification, Classifier
 from bloodhound_f14.documents import SCS_PARTS, load_processed, record_processed
 from bloodhound_f14.extract import ExtractedText, Extractor, get_extractor
@@ -100,6 +100,7 @@ def save_input(name: str, content: bytes, project_id: str | None = None) -> Path
         page = paths.CONFLUENCE_DIR / name
         page.write_bytes(content)
         store_original(name, content)
+        translations.accept(name, content)
     return page
 
 

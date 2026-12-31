@@ -229,7 +229,7 @@
       "version": "4.17.0"
     },
     {
-      "bom-ref": "attrs==26.1.0",
+      "bom-ref": "attrs==26.2.0",
       "description": "Classes Without Boilerplate",
       "externalReferences": [
         {
@@ -241,11 +241,6 @@
           "comment": "from packaging metadata Project-URL: Funding",
           "type": "other",
           "url": "https://github.com/sponsors/hynek"
-        },
-        {
-          "comment": "from packaging metadata Project-URL: Tidelift",
-          "type": "other",
-          "url": "https://tidelift.com/subscription/pkg/pypi-attrs?utm_source=pypi-attrs&utm_medium=pypi"
         },
         {
           "comment": "from packaging metadata Project-URL: Changelog",
@@ -267,9 +262,9 @@
         }
       ],
       "name": "attrs",
-      "purl": "pkg:pypi/attrs@26.1.0",
+      "purl": "pkg:pypi/attrs@26.2.0",
       "type": "library",
-      "version": "26.1.0"
+      "version": "26.2.0"
     },
     {
       "bom-ref": "backoff==2.2.1",
@@ -443,7 +438,7 @@
       "version": "8.5.1"
     },
     {
-      "bom-ref": "fastapi==0.170.8",
+      "bom-ref": "fastapi==0.170.9",
       "description": "FastAPI framework, high performance, easy to learn, fast to code, ready for production",
       "externalReferences": [
         {
@@ -481,9 +476,9 @@
         }
       ],
       "name": "fastapi",
-      "purl": "pkg:pypi/fastapi@0.170.8",
+      "purl": "pkg:pypi/fastapi@0.170.9",
       "type": "library",
-      "version": "0.170.8"
+      "version": "0.170.9"
     },
     {
       "bom-ref": "googleapis-common-protos==1.76.0",
@@ -2347,7 +2342,7 @@
       "ref": "anyio==4.17.0"
     },
     {
-      "ref": "attrs==26.1.0"
+      "ref": "attrs==26.2.0"
     },
     {
       "ref": "backoff==2.2.1"
@@ -2387,7 +2382,7 @@
         "typing_extensions==4.16.0",
         "uvicorn==0.58.0"
       ],
-      "ref": "fastapi==0.170.8"
+      "ref": "fastapi==0.170.9"
     },
     {
       "dependsOn": [
@@ -2452,7 +2447,7 @@
     },
     {
       "dependsOn": [
-        "attrs==26.1.0",
+        "attrs==26.2.0",
         "idna==3.22",
         "jsonschema-specifications==2025.9.1",
         "referencing==0.37.0",
@@ -2630,7 +2625,7 @@
     },
     {
       "dependsOn": [
-        "attrs==26.1.0",
+        "attrs==26.2.0",
         "rpds-py==2026.12.2",
         "typing_extensions==4.16.0"
       ],
@@ -2648,7 +2643,7 @@
     {
       "dependsOn": [
         "beautifulsoup4==4.15.0",
-        "fastapi==0.170.8",
+        "fastapi==0.170.9",
         "httpx==0.29.0",
         "langfuse==3.15.0",
         "ollama==0.6.5",
@@ -2755,7 +2750,7 @@
       ],
       "name": "bloodhound-f14",
       "type": "application",
-      "version": "0.2.2"
+      "version": "0.4.0"
     },
     "properties": [
       {

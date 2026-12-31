@@ -7,6 +7,9 @@ import re
 from datetime import date
 from html import escape
 
+LANGUAGE_META = "bloodhound-language"  # marks documents written in the UI, with their language
+DATE, PARTICIPANTS = "Meeting date: ", "Participants: "
+
 TEMPLATE = """## Agenda
 - 
 
@@ -72,21 +75,24 @@ def _body(text: str) -> str:
     return re.sub(r"<h2>[^<]*</h2>(?=<h2>|$)", "", html)
 
 
-def page_html(title: str, body: str, extra_css: str = "") -> str:
+def page_html(title: str, body: str, extra_css: str = "", language: str = "") -> str:
     """A Confluence-like HTML page with `body` (HTML) as its content in #main-content."""
+    meta = f"<meta name='{LANGUAGE_META}' content='{escape(language)}'>" if language else ""
     return (
-        f"<!DOCTYPE html><html><head><meta charset='utf-8'><title>{escape(title)}</title>"
+        f"<!DOCTYPE html><html><head><meta charset='utf-8'>{meta}<title>{escape(title)}</title>"
         "<style>body{font-family:Arial,sans-serif;max-width:760px;margin:32px auto;"
-        "color:#172B4D;line-height:1.5}h1{font-size:26px}h2{font-size:18px;margin-top:24px}"
+        "color:#172B4D;background:#FFFFFF;line-height:1.5}h1{font-size:26px}h2{font-size:18px;margin-top:24px}"
         f"{extra_css}</style></head><body><div id='main-content'>{body}</div></body></html>"
     )
 
 
-def protocol_html(title: str, when: date, participants: str, text: str) -> str:
-    """The protocol as an HTML page, ready to be stored and processed."""
-    people = f"<p>Participants: {escape(participants)}</p>" if participants.strip() else ""
+def protocol_html(title: str, when: date, participants: str, text: str, language: str = "") -> str:
+    """The protocol as an HTML page, ready to be stored and processed. `language` ("de" or "en")
+    is the one it was written in."""
+    people = f"<p>{PARTICIPANTS}{escape(participants)}</p>" if participants.strip() else ""
     return page_html(
         title,
         f"<h1>{escape(title)} - {when:%Y-%m-%d}</h1>"
-        f"<p>Meeting date: {when:%Y-%m-%d}</p>{people}{_body(text)}",
+        f"<p>{DATE}{when:%Y-%m-%d}</p>{people}{_body(text)}",
+        language=language,
     )

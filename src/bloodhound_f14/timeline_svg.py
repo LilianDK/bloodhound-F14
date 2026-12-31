@@ -27,6 +27,7 @@ from __future__ import annotations
 import calendar
 import json
 import textwrap
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from html import escape
@@ -62,6 +63,21 @@ from bloodhound_f14.timeline_palette import (
     TERM_LABELS,
 )
 
+HELP_TEXT = (
+    "Click a month on the axis to open or close it. Click a result for its source, a curve for "
+    "the explanation."
+)
+# Texts of assets/timeline.js, passed to the script in the language of the user
+SCRIPT_TEXTS = (
+    "click for details",
+    "Close",
+    "No source passage recorded.",
+    "Meeting",
+    "Document",
+    "Explanation by the LLM",
+    "No explanation given.",
+)
+
 _ASSETS = Path(__file__).parent / "assets"
 _STYLE = Template((_ASSETS / "timeline.css").read_text(encoding="utf-8"))
 _SCRIPT = (_ASSETS / "timeline.js").read_text(encoding="utf-8")
@@ -85,19 +101,21 @@ def topics_timeline_html(
     dark: bool = False,
     expanded: list[str] | None = None,
     links: dict[str, str] | None = None,
+    translate: Callable[[str], str] = str,
 ) -> tuple[str, int]:
     """Return (html, height): one lane per topic on a shared time axis. `links` maps document
     names to the URL of their stored original (linked in the source popup). `expanded` lists month
-    keys ("2026-11") that start open; by default the latest month is open."""
+    keys ("2026-11") that start open; by default the latest month is open. `translate` turns the texts of the drawing into the
+    language of the user."""
     lanes = [(topic, lineage) for topic, lineage in lanes if lineage]
     if not lanes:
-        return "<p>No meetings for the selected topics.</p>", 40
+        return f"<p>{translate('No meetings for the selected topics.')}</p>", 40
 
-    scene = _Scene.build(lanes, findings, dark)
+    scene = _Scene.build(lanes, findings, dark, translate)
     data = {
         **_script_data(scene, findings),
         "expanded": [scene.months[-1].key] if expanded is None else expanded,
-        "details": _details(lanes, findings, scene.term_colors, links or {}),
+        "details": _details(lanes, findings, scene, links or {}),
     }
     return _page(scene, data, dark), scene.height + 80  # toolbar above, scrollbar below
 
@@ -114,9 +132,16 @@ class _Scene:
     term_colors: dict[str, str]  # colour per type of result
     conflicted: set[str]  # ids of results that are part of an inconsistency
     repeated: set[str]  # ids of results that are part of a repeated discussion
+    t: Callable[[str], str]  # text in the language of the user
 
     @classmethod
-    def build(cls, lanes: list[tuple[str, Entries]], findings: list[Finding], dark: bool) -> _Scene:
+    def build(
+        cls,
+        lanes: list[tuple[str, Entries]],
+        findings: list[Finding],
+        dark: bool,
+        translate: Callable[[str], str] = str,
+    ) -> _Scene:
         months = build_months(lanes)
         placed = build_lanes([topic for topic, _ in lanes], months)
         return cls(
@@ -127,6 +152,7 @@ class _Scene:
             term_colors=DARK_TERM_COLORS if dark else LIGHT_TERM_COLORS,
             conflicted={i for f in findings if f.kind == "inconsistency" for i in f.item_ids},
             repeated={i for f in findings if f.kind == "duplicate" for i in f.item_ids},
+            t=translate,
         )
 
     @property
@@ -171,7 +197,8 @@ def _script_data(scene: _Scene, findings: list[Finding]) -> dict:
             }
             for f in findings
         ],
-        "labels": KIND_LABELS,
+        "labels": {kind: scene.t(label) for kind, label in KIND_LABELS.items()},
+        "texts": {text: scene.t(text) for text in SCRIPT_TEXTS},
         "colors": {kind: scene.pal[color] for kind, color in KIND_COLORS.items()},
         "halo": scene.pal["halo"],
     }
@@ -180,14 +207,14 @@ def _script_data(scene: _Scene, findings: list[Finding]) -> dict:
 def _details(
     lanes: list[tuple[str, Entries]],
     findings: list[Finding],
-    term_colors: dict[str, str],
+    scene: _Scene,
     links: dict[str, str],
 ) -> dict[str, dict]:
     """What the popup of each result shows: item id -> its source record and findings."""
     return {
         item.id: {
-            "term": TERM_LABELS[item.term],
-            "color": term_colors[item.term],
+            "term": scene.t(TERM_LABELS[item.term]),
+            "color": scene.term_colors[item.term],
             "topic": topic,
             "text": item.text,
             "quote": item.quote,
@@ -215,11 +242,11 @@ def _page(scene: _Scene, data: dict, dark: bool) -> str:
 <style>
 {style}</style>
 <div class="bar">
-  <button id="expand-all">Expand all</button>
-  <button id="collapse-all">Collapse all</button>
-  <span>Click a month on the axis to open or close it. Click a result for its source, a curve for the explanation.</span>
+  <button id="expand-all">{scene.t("Expand all")}</button>
+  <button id="collapse-all">{scene.t("Collapse all")}</button>
+  <span>{scene.t(HELP_TEXT)}</span>
 </div>
-<div id="pop" role="dialog" aria-label="Source"></div>
+<div id="pop" role="dialog" aria-label="{scene.t("Source")}"></div>
 <div class="wrap">{_svg(scene)}</div>
 <script id="tl-data" type="application/json">{payload}</script>
 <script>{_SCRIPT}</script>
@@ -348,7 +375,7 @@ def _month_label(scene: _Scene, month: Month, tooltip: str, text: str, width: fl
 
 def _expanded_month(scene: _Scene, month: Month) -> str:
     width = month.expanded_width()
-    name = f"▾ {calendar.month_name[month.start.month]} {month.start.year}"
+    name = f"▾ {scene.t(calendar.month_name[month.start.month])} {month.start.year}"
     connectors: list[str] = []  # drawn first, so they stay behind all boxes
     boxes: list[str] = []
     for n, lane in enumerate(scene.lanes):
@@ -360,7 +387,7 @@ def _expanded_month(scene: _Scene, month: Month) -> str:
         f'<g class="exp" data-w="{width}">'
         + _month_frame(scene, width)
         + _week_ticks(scene, month)
-        + _month_label(scene, month, "Collapse", name, min(width, 140))
+        + _month_label(scene, month, scene.t("Collapse"), name, min(width, 140))
         + "".join(connectors)
         + "".join(boxes)
         + "</g>"
@@ -379,7 +406,7 @@ def _week_ticks(scene: _Scene, month: Month) -> str:
             f'<line x1="{x:.1f}" y1="40" x2="{x:.1f}" y2="{axis_y - 5}" '
             f'stroke="{pal["grid"]}" stroke-width="1" stroke-dasharray="3,4"/>'
             f'<text x="{x + 3:.1f}" y="{axis_y - 8}" font-size="10" '
-            f'fill="{pal["axis"]}">CW {monday.isocalendar().week}</text>'
+            f'fill="{pal["axis"]}">{scene.t("CW")} {monday.isocalendar().week}</text>'
         )
     return "".join(out)
 
@@ -429,7 +456,7 @@ def _meeting_dot(scene: _Scene, x: float, spine_y: float, day: date, entries: En
 def _item_box(scene: _Scene, item: Item, x: float, top: float, height: int) -> str:
     """Box of one result, centred on `x`. The script reads its position from the data-* values."""
     left = x - BOX_W / 2
-    label = TERM_LABELS[item.term]
+    label = scene.t(TERM_LABELS[item.term])
     fill, stroke, stroke_width = scene.box_style(item)
     return (
         f'<g id="it-{item.id}" class="item" data-id="{item.id}" data-x="{left:.1f}" '
@@ -457,7 +484,7 @@ def _collapsed_month(scene: _Scene, month: Month) -> str:
     return (
         f'<g class="col" data-w="{width}">'
         + _month_frame(scene, width)
-        + _month_label(scene, month, "Expand", f"▸ {month.start:%m/%y}", width)
+        + _month_label(scene, month, scene.t("Expand"), f"▸ {month.start:%m/%y}", width)
         + "".join(_summary_node(scene, month, n) for n in range(len(scene.lanes)))
         + "</g>"
     )
@@ -474,7 +501,7 @@ def _summary_node(scene: _Scene, month: Month, lane: int) -> str:
     warning = (
         f'<text x="{x}" y="{spine_y + 32 + 2 * LINE_H}" text-anchor="middle" '
         f'font-size="11" font-weight="bold" fill="{pal["conflict"]}">'
-        f"⚠ {conflicts} in conflict</text>"
+        f"⚠ {conflicts} {scene.t('in conflict')}</text>"
         if conflicts
         else ""
     )
@@ -488,7 +515,10 @@ def _summary_node(scene: _Scene, month: Month, lane: int) -> str:
         + _text_lines(
             x,
             spine_y + 32,
-            [_count(len(meetings), "meeting"), _count(len(items), "result")],
+            [
+                _count(scene, len(meetings), "meeting", "meetings"),
+                _count(scene, len(items), "result", "results"),
+            ],
             text_anchor="middle",
             font_size="11",
             fill=pal["muted"],
@@ -498,5 +528,5 @@ def _summary_node(scene: _Scene, month: Month, lane: int) -> str:
     )
 
 
-def _count(n: int, noun: str) -> str:
-    return f"{n} {noun}{'' if n == 1 else 's'}"
+def _count(scene: _Scene, n: int, one: str, many: str) -> str:
+    return f"{n} {scene.t(one if n == 1 else many)}"

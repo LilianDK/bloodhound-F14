@@ -13,36 +13,53 @@ from bloodhound_f14.protocol import TEMPLATE, protocol_filename, protocol_html
 from bloodhound_f14.ui import scope
 from bloodhound_f14.ui.documents_page import submit_documents
 from bloodhound_f14.ui.findings import plain, show_findings, show_results
+from bloodhound_f14.ui.language import is_german, t
 
 
 def meeting_page() -> None:
     """The "New meeting" view: protocol form, save, result of the analysis."""
-    st.title("New meeting protocol")
+    st.title(t("New meeting protocol"))
     st.caption(
-        "Write the protocol and save it. It is stored like an uploaded document, the LLM sorts "
-        "it into topics and result types and checks it against the timeline for conflicts. "
-        f"It goes to the project: {plain(scope.project_name())}."
+        t(
+            "Write the protocol and save it. It is stored like an uploaded document, the LLM sorts "
+            "it into topics and result types and checks it against the timeline for conflicts. "
+            "It goes to the project: {project}.",
+            project=plain(scope.project_name()),
+        )
+    )
+    st.caption(
+        t(
+            "Write in English here. The LLM also translates the protocol into German for reading, "
+            "see Documents. Switch the language first if you want to write in German."
+        )
     )
     if result := st.session_state.pop("protocol_result", None):
         show_protocol_result(result)
 
-    form_round = st.session_state.get("protocol_round", 0)  # new form key = empty form
+    form_round = st.session_state.get("protocol_round", 0)  # new keys = empty form
     with st.form(f"protocol-{form_round}"):
         left, right = st.columns([3, 1])
-        title = left.text_input("Title", placeholder="e.g. Architecture sync")
-        when = right.date_input("Date", value=date.today(), format="YYYY-MM-DD")
-        participants = st.text_input("Participants", placeholder="Anna, Bob, Carla")
-        text = st.text_area("Protocol", value=TEMPLATE, height=460)
-        saved = st.form_submit_button("💾 Save and analyze", type="primary")
+        title = left.text_input(
+            t("Title"), placeholder=t("e.g. Architecture sync"), key=f"title-{form_round}"
+        )
+        when = right.date_input(
+            t("Date"), value=date.today(), format="YYYY-MM-DD", key=f"date-{form_round}"
+        )
+        participants = st.text_input(
+            t("Participants"), placeholder="Anna, Bob, Carla", key=f"participants-{form_round}"
+        )
+        text = st.text_area(t("Protocol"), value=t(TEMPLATE), height=460, key=f"text-{form_round}")
+        saved = st.form_submit_button(t("💾 Save and analyze"), type="primary")
     if not saved:
         return
     if not title.strip():
-        st.error("Please enter a title.")
+        st.error(t("Please enter a title."))
         return
 
     existing = {d.name for d in load_processed()}
     name = protocol_filename(title, when, existing)
-    content = protocol_html(title.strip(), when, participants, text).encode("utf-8")
+    language = "de" if is_german() else "en"
+    content = protocol_html(title.strip(), when, participants, text, language).encode("utf-8")
     before = [[f.kind, list(f.item_ids)] for f in load_findings()]
     if submit_documents([(name, content)]) is None:
         return
@@ -63,11 +80,11 @@ def show_protocol_result(result: dict) -> None:
         for f in load_findings()
         if set(mine) & set(f.item_ids) and (f.kind, f.item_ids) not in before
     ]
-    st.success(f"Saved and analyzed **{name}**: {len(mine)} results extracted.")
+    st.success(t("Saved and analyzed **{name}**: {n} results extracted.", name=name, n=len(mine)))
     if mine:
         show_results(mine, items, meetings)
     if new:
         show_findings(new, items, meetings)
     else:
-        st.info("No conflicts or repeats with earlier meetings found.")
+        st.info(t("No conflicts or repeats with earlier meetings found."))
     st.divider()

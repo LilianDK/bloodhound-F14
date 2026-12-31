@@ -7,15 +7,22 @@ import streamlit as st
 
 from bloodhound_f14.items import Finding, Item, Meeting
 from bloodhound_f14.timeline_palette import TERM_LABELS
+from bloodhound_f14.ui.language import t
 
-# Identical fixed widths so the columns line up across all finding tables.
-FINDINGS_COLUMNS = {
-    "Meeting date": st.column_config.DateColumn("Meeting date", width=110, format="YYYY-MM-DD"),
-    "Meeting": st.column_config.TextColumn("Meeting", width=220),
-    "Topic": st.column_config.TextColumn("Topic", width=110),
-    "Type": st.column_config.TextColumn("Type", width=110),
-    "Text": st.column_config.TextColumn("Text", width=540),
-}
+COLUMNS = ("Meeting date", "Meeting", "Topic", "Type", "Text")
+
+
+def _column_config() -> dict:
+    """Identical fixed widths, so that the columns line up across all finding tables."""
+    return {
+        "Meeting date": st.column_config.DateColumn(
+            t("Meeting date"), width=110, format="YYYY-MM-DD"
+        ),
+        "Meeting": st.column_config.TextColumn(t("Meeting"), width=220),
+        "Topic": st.column_config.TextColumn(t("Topic"), width=110),
+        "Type": st.column_config.TextColumn(t("Type"), width=110),
+        "Text": st.column_config.TextColumn(t("Text"), width=540),
+    }
 
 
 def results_table(item_ids: list[str], items: list[Item], meetings: list[Meeting]) -> pd.DataFrame:
@@ -30,11 +37,11 @@ def results_table(item_ids: list[str], items: list[Item], meetings: list[Meeting
                 "Meeting date": m.date if m else i.date,
                 "Meeting": m.title if m else i.source,
                 "Topic": i.topic,
-                "Type": TERM_LABELS[i.term],
+                "Type": t(TERM_LABELS[i.term]),
                 "Text": i.text,
             }
         )
-    return pd.DataFrame(rows, columns=list(FINDINGS_COLUMNS))
+    return pd.DataFrame(rows, columns=list(COLUMNS))
 
 
 def show_results(item_ids: list[str], items: list[Item], meetings: list[Meeting]) -> None:
@@ -43,7 +50,7 @@ def show_results(item_ids: list[str], items: list[Item], meetings: list[Meeting]
         results_table(item_ids, items, meetings),
         hide_index=True,
         width="stretch",
-        column_config=FINDINGS_COLUMNS,
+        column_config=_column_config(),
     )
 
 
@@ -60,20 +67,20 @@ def show_findings(findings: list[Finding], items: list[Item], meetings: list[Mee
     repeats = [f for f in findings if f.kind == "duplicate"]
 
     if conflicts:
-        st.error(f"**{len(conflicts)} inconsistencies found**", icon="🚨")
+        st.error(t("**{n} inconsistencies found**", n=len(conflicts)), icon="🚨")
         for f in conflicts:
             with st.container(border=True):
                 _finding_block(f, items, meetings)
     else:
-        st.success("No inconsistencies found.")
+        st.success(t("No inconsistencies found."))
 
     if relations:
-        with st.expander(f"🔗 {len(relations)} relations between topics", expanded=True):
+        with st.expander(t("🔗 {n} relations between topics", n=len(relations)), expanded=True):
             for f in relations:
                 _finding_block(f, items, meetings)
 
     if repeats:
-        with st.expander(f"{len(repeats)} repeated discussions"):
+        with st.expander(t("{n} repeated discussions", n=len(repeats))):
             for f in repeats:
                 _finding_block(f, items, meetings)
 
