@@ -1,7 +1,7 @@
 # Deploy Bloodhound with Helm
 
 Prerequisites: a cluster with a default StorageClass (or a writable PVC), amd64 nodes (the
-default image `docker.io/schiggyldk/bloodhound-f14:0.2.1` from Docker Hub is built for
+default image `docker.io/schiggyldk/bloodhound-f14:0.2.2` from Docker Hub is built for
 linux/amd64 only), and a reachable local LLM server (Ollama or OpenAI-compatible) with the
 selected model available. The chart installs only Bloodhound, not an LLM server or an
 observability stack.
@@ -65,7 +65,7 @@ Open http://localhost:8501 (UI) or http://localhost:8000/docs (API).
 
 | Value | Default | Meaning |
 |---|---|---|
-| `image` | `docker.io/schiggyldk/bloodhound-f14:0.2.1` | app image |
+| `image` | `docker.io/schiggyldk/bloodhound-f14:0.2.2` | app image |
 | `imagePullSecrets` | `[]` | only for a private registry |
 | `podSecurityContext` | `fsGroup: 65532` | makes the volume writable for the non-root user of the image |
 | `llm.provider` | `ollama` | `ollama` or `openai` (OpenAI-compatible: vLLM, llama.cpp, LocalAI, ...) |

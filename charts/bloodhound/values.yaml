@@ -1,7 +1,7 @@
 # Default values. In the cluster they are overridden by values-prod.yaml.
 
 # Public image on Docker Hub (linux/amd64). Use your own registry path if you build it yourself.
-image: docker.io/schiggyldk/bloodhound-f14:0.2.1
+image: docker.io/schiggyldk/bloodhound-f14:0.2.2
 imagePullPolicy: IfNotPresent
 # Only for a private registry, e.g. [{name: registry-access}]
 imagePullSecrets: []
