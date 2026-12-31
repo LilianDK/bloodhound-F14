@@ -174,7 +174,7 @@ class LLMStatus:
     host: str  # URL of the local LLM server
     reachable: bool  # the server answered
     model_available: bool  # the model is installed/loaded and ready
-    error: str = ""
+    error: str = ""  # why the LLM cannot be used
     provider: str = "ollama"  # "ollama" or "openai"
 
     @property

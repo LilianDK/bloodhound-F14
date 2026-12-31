@@ -60,10 +60,10 @@ def media_type(name: str) -> str:
 class Deletion:
     """What `delete_document` removed."""
 
-    document: str
+    document: str  # name of the document
     original: bool  # the stored original was removed
     items: int  # results removed from the timeline
-    meetings: int
+    meetings: int  # number of meetings removed
     findings: int  # findings dropped because fewer than two of their results remain
 
 

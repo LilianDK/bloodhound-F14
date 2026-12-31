@@ -40,9 +40,9 @@ class DocsiError(Exception):
 class SendOutcome:
     """What `send` did. If not `sent`, the results are recorded as not transferred yet."""
 
-    sent: bool
-    count: int
-    error: str = ""
+    sent: bool  # docsi accepted the results
+    count: int  # number of results
+    error: str = ""  # why docsi did not accept them
 
 
 def configured() -> bool:

@@ -81,15 +81,17 @@ class ChatClient(Protocol):
 class Classification:
     """Everything the LLM found in one document."""
 
-    topics: list[str]
-    is_meeting_documentation: bool
-    confidence: float
-    reason: str
-    meeting_date: date | None = None
-    items: list[Item] = field(default_factory=list)
-    situation: list[str] = field(default_factory=list)
-    complication: list[str] = field(default_factory=list)
-    solution: list[str] = field(default_factory=list)
+    topics: list[str]  # topics the text covers
+    is_meeting_documentation: bool  # whether the text documents a meeting
+    confidence: float  # how sure the LLM is about that, 0 to 1
+    reason: str  # why the LLM decided so
+    meeting_date: date | None = None  # date of the meeting, if found
+    items: list[Item] = field(default_factory=list)  # results found in meeting documentation
+    situation: list[str] = field(default_factory=list)  # summary, bullet points on the situation
+    complication: list[str] = field(
+        default_factory=list
+    )  # summary, bullet points on the complication
+    solution: list[str] = field(default_factory=list)  # summary, bullet points on the solution
     unread: int = 0  # percent of the text the model could not read
 
     def to_json(self) -> dict[str, Any]:

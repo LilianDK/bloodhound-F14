@@ -18,14 +18,14 @@ _LIST_FIELDS = ("topics", *SCS_PARTS)
 class ProcessedDocument:
     """One entry in the processed-documents list (Documents view)."""
 
-    name: str
-    date: datetime
-    type: str
+    name: str  # document name
+    date: datetime  # when the document was processed
+    type: str  # file type, e.g. "pdf"
     topics: tuple[str, ...] = ()  # AI-generated topics (clustering)
     # Situation - Complication - Solution summary, a few bullet points each (may be empty)
-    situation: tuple[str, ...] = ()
-    complication: tuple[str, ...] = ()
-    solution: tuple[str, ...] = ()
+    situation: tuple[str, ...] = ()  # summary, bullet points on the situation
+    complication: tuple[str, ...] = ()  # summary, bullet points on the complication
+    solution: tuple[str, ...] = ()  # summary, bullet points on the solution
     unread: int = 0  # percent of the text the LLM could not read
 
     def to_dict(self) -> dict:

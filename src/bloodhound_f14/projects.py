@@ -28,8 +28,8 @@ class UnknownProject(ValueError):
 class Project:
     """A bloodhound project with its documents."""
 
-    id: str
-    name: str
+    id: str  # id of the project
+    name: str  # name of the project
     docsi: DocsiProject | None = None  # where its results are sent
     documents: tuple[str, ...] = ()  # document names
 

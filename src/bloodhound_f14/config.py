@@ -39,17 +39,17 @@ class Settings:
     """Snapshot of the configuration (see the table in the module docstring)."""
 
     llm_provider: str  # "ollama" or "openai"
-    llm_url: str
-    llm_model: str
-    llm_api_key: str
-    llm_verify_tls: bool
+    llm_url: str  # address of the local LLM server
+    llm_model: str  # model used for every step
+    llm_api_key: str  # key for the LLM server, "" means: none
+    llm_verify_tls: bool  # check the certificate of the LLM server
     llm_context: int  # tokens
     result_language: str  # "" means: the language of the document
     extractor_url: str  # "" means: use the built-in HTML extractor (bloodhound_f14.extract)
     docsi_url: str  # "" means: sending results to docsi is off
-    docsi_api_key: str
-    api_url: str
-    public_api_url: str
+    docsi_api_key: str  # key created by a docsi administrator
+    api_url: str  # how the UI server reaches the API
+    public_api_url: str  # how the browser reaches the API
 
 
 def _env(name: str, default: str) -> str:

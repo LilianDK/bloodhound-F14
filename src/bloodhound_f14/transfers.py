@@ -14,8 +14,8 @@ from bloodhound_f14.jsonstore import DATA_LOCK, load_records, save_records
 class DocsiProject:
     """A docsi project the key may write to."""
 
-    id: str
-    name: str
+    id: str  # id of the project in docsi
+    name: str  # name of the project in docsi
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -29,12 +29,12 @@ class DocsiProject:
 class Transfer:
     """State of one result for one docsi project."""
 
-    item_id: str
+    item_id: str  # id of the result
     source: str  # document name of the meeting
-    project: DocsiProject
+    project: DocsiProject  # docsi project it was sent to
     sent: bool  # False: not transferred yet, can be retried
-    at: datetime
-    error: str = ""
+    at: datetime  # when it was sent or tried
+    error: str = ""  # why docsi did not accept it
 
     def to_dict(self) -> dict:
         return {**asdict(self), "at": self.at.isoformat(timespec="seconds")}

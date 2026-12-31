@@ -66,8 +66,8 @@ class BatchOutcome:
     """What `process_pages` did."""
 
     processed: list[str]  # paths relative to input/confluence
-    output_dir: str
-    findings: list[Finding] = field(default_factory=list)
+    output_dir: str  # folder with the extracted texts and answers
+    findings: list[Finding] = field(default_factory=list)  # conflicts, repeats and relations found
 
 
 def check_input(name: str, project_id: str | None = None) -> str:

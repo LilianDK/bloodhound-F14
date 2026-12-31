@@ -24,10 +24,10 @@ class Item:
     """One result of a meeting: a decision, assumption, risk, requirement, action item or issue."""
 
     term: str  # one of DEFINITION_TERMS
-    text: str
-    date: date
+    text: str  # what was decided, required, ...
+    date: date  # date of the result, by default the meeting date
     source: str  # document name the item was extracted from
-    topic: str = "General"
+    topic: str = "General"  # topic the result belongs to
     quote: str = ""  # passage of the source document the item was taken from
 
     def __post_init__(self) -> None:
@@ -60,9 +60,9 @@ class Meeting:
     """A document classified as meeting documentation. Its items share the same `source`."""
 
     source: str  # document name, links the meeting to its items
-    title: str
-    date: date
-    topics: tuple[str, ...] = ()
+    title: str  # title of the document
+    date: date  # date of the meeting
+    topics: tuple[str, ...] = ()  # topics the meeting covers
 
     def to_dict(self) -> dict:
         return {**asdict(self), "date": self.date.isoformat(), "topics": list(self.topics)}
@@ -78,9 +78,9 @@ class Finding:
     (across topics) a relation. `topic` is one topic, or several joined by TOPIC_SEP."""
 
     kind: str  # one of FINDING_KINDS
-    topic: str
-    item_ids: tuple[str, ...]
-    explanation: str
+    topic: str  # one topic, or several joined by TOPIC_SEP
+    item_ids: tuple[str, ...]  # ids of the linked results
+    explanation: str  # written by the LLM
 
     @property
     def topics(self) -> tuple[str, ...]:

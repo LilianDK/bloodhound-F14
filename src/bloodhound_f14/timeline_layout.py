@@ -43,8 +43,10 @@ def box_height(item: Item) -> int:
 class Month:
     """One month segment; `lanes[n]` holds lane n's meetings in this month, by date."""
 
-    start: date
-    lanes: list[dict[date, Entries]] = field(default_factory=list)
+    start: date  # first day of the month
+    lanes: list[dict[date, Entries]] = field(
+        default_factory=list
+    )  # per topic: meetings and their results by date
 
     @property
     def key(self) -> str:
@@ -126,10 +128,10 @@ def build_months(lanes: list[tuple[str, Entries]]) -> list[Month]:
 class Lane:
     """Vertical position of one topic."""
 
-    topic: str
-    spine_y: float
-    top: float
-    bottom: float
+    topic: str  # name of the topic
+    spine_y: float  # height of the grey line of the topic
+    top: float  # upper edge
+    bottom: float  # lower edge
 
 
 def build_lanes(topics: list[str], months: list[Month]) -> list[Lane]:

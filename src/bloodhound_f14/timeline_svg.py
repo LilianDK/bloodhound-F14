@@ -107,11 +107,11 @@ def topics_timeline_html(
 class _Scene:
     """Everything the drawing functions need to know."""
 
-    months: list[Month]
-    lanes: list[Lane]
-    axis_y: float
-    pal: dict[str, str]
-    term_colors: dict[str, str]
+    months: list[Month]  # month segments, left to right
+    lanes: list[Lane]  # one lane per topic
+    axis_y: float  # height of the time axis
+    pal: dict[str, str]  # colours of the light or dark theme
+    term_colors: dict[str, str]  # colour per type of result
     conflicted: set[str]  # ids of results that are part of an inconsistency
     repeated: set[str]  # ids of results that are part of a repeated discussion
 

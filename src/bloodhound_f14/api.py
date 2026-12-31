@@ -43,40 +43,40 @@ app = FastAPI(title="bloodhound-f14", version=__version__)
 class ExtractionResult(BaseModel):
     """Text extracted from one file."""
 
-    name: str
-    title: str
-    text: str
+    name: str  # file name
+    title: str  # title found in the file
+    text: str  # extracted text
 
 
 class ItemResult(BaseModel):
     """One result (decision, risk, ...) found in a document."""
 
-    type: str
-    text: str
-    date: date
-    topic: str
-    quote: str = ""
+    type: str  # decision, assumption, risk, requirement, action item or issue
+    text: str  # what was decided, required, ...
+    date: date  # date of the result, by default the meeting date
+    topic: str  # topic the result belongs to
+    quote: str = ""  # passage of the document the result was taken from
 
 
 class ClassificationResult(BaseModel):
     """What the LLM found in one text."""
 
-    topics: list[str]
-    is_meeting_documentation: bool
-    confidence: float
-    reason: str
-    meeting_date: date | None = None
-    items: list[ItemResult] = []
-    situation: list[str] = []
-    complication: list[str] = []
-    solution: list[str] = []
+    topics: list[str]  # topics the text covers
+    is_meeting_documentation: bool  # whether the text documents a meeting
+    confidence: float  # how sure the LLM is about that, 0 to 1
+    reason: str  # why the LLM decided so
+    meeting_date: date | None = None  # date of the meeting, if found
+    items: list[ItemResult] = []  # results found in meeting documentation
+    situation: list[str] = []  # summary, bullet points on the situation
+    complication: list[str] = []  # summary, bullet points on the complication
+    solution: list[str] = []  # summary, bullet points on the solution
     unread: int = 0  # percent of the text the model could not read
 
 
 class ClassifyRequest(BaseModel):
     """Body of POST /classify."""
 
-    text: str
+    text: str  # text to classify
 
 
 class FindingResult(BaseModel):
@@ -84,7 +84,7 @@ class FindingResult(BaseModel):
 
     kind: str  # inconsistency | duplicate | relation
     topic: str  # one topic, or "A ↔ B" across topics
-    item_ids: list[str]
+    item_ids: list[str]  # ids of the linked results
     explanation: str  # written by the LLM
 
     @classmethod
@@ -95,9 +95,9 @@ class FindingResult(BaseModel):
 class BatchResult(BaseModel):
     """Outcome of processing several documents."""
 
-    processed: list[str]
-    output_dir: str
-    findings: list[FindingResult] = []
+    processed: list[str]  # names of the processed documents
+    output_dir: str  # folder with the extracted texts and answers
+    findings: list[FindingResult] = []  # conflicts, repeats and relations found
 
     @classmethod
     def of(cls, outcome: BatchOutcome) -> BatchResult:
@@ -111,29 +111,29 @@ class BatchResult(BaseModel):
 class DeletionResult(BaseModel):
     """What was removed together with a document."""
 
-    document: str
-    original: bool
-    items: int
-    meetings: int
-    findings: int
+    document: str  # name of the document
+    original: bool  # the stored original was removed
+    items: int  # number of results removed
+    meetings: int  # number of meetings removed
+    findings: int  # number of findings removed
 
 
 class LLMResult(BaseModel):
     """Configured LLM and whether it can be used."""
 
-    model: str
-    host: str
-    reachable: bool
-    model_available: bool
-    error: str = ""
-    provider: str = "ollama"
+    model: str  # configured model
+    host: str  # URL of the local LLM server
+    reachable: bool  # the server answered
+    model_available: bool  # the model is installed and ready
+    error: str = ""  # why the LLM cannot be used
+    provider: str = "ollama"  # "ollama" or "openai"
 
 
 class DocsiProjectResult(BaseModel):
     """A docsi project that results can be sent to."""
 
-    id: str
-    name: str
+    id: str  # id of the project in docsi
+    name: str  # name of the project in docsi
 
     @classmethod
     def of(cls, p: DocsiProject) -> DocsiProjectResult:
@@ -143,10 +143,10 @@ class DocsiProjectResult(BaseModel):
 class ProjectResult(BaseModel):
     """A bloodhound project."""
 
-    id: str
-    name: str
+    id: str  # id of the project
+    name: str  # name of the project
     docsi: DocsiProjectResult | None = None  # the docsi project its results are sent to
-    documents: list[str] = []
+    documents: list[str] = []  # names of its documents
 
     @classmethod
     def of(cls, p: Project) -> ProjectResult:
@@ -156,39 +156,39 @@ class ProjectResult(BaseModel):
 class ProjectRequest(BaseModel):
     """Body to create or change a project."""
 
-    name: str
+    name: str  # name of the project
     docsi_id: str = ""  # "" = not linked
 
 
 class AssignRequest(BaseModel):
     """Body of POST /projects/assign."""
 
-    documents: list[str]
+    documents: list[str]  # names of the documents to assign
     project_id: str  # "" = no project
 
 
 class DocsiResult(BaseModel):
     """Whether results can be sent to docsi, and to which projects."""
 
-    configured: bool
-    projects: list[DocsiProjectResult] = []
+    configured: bool  # a docsi server is set up
+    projects: list[DocsiProjectResult] = []  # docsi projects the key may write to
     error: str = ""  # why docsi could not be asked; `projects` is then the last known list
 
 
 class SendRequest(BaseModel):
     """Body of POST /docsi/send: the chosen results of one meeting."""
 
-    source: str
-    project_id: str
-    item_ids: list[str]
+    source: str  # document name of the meeting
+    project_id: str  # id of the docsi project
+    item_ids: list[str]  # ids of the chosen results
 
 
 class SendResult(BaseModel):
     """Outcome of sending. If not `sent`, the results are kept as "not transferred yet"."""
 
-    sent: bool
-    count: int
-    error: str = ""
+    sent: bool  # docsi accepted the results
+    count: int  # number of results
+    error: str = ""  # why docsi did not accept them
 
 
 @lru_cache
